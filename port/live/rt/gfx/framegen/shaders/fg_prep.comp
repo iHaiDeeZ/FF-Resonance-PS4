@@ -1,0 +1,148 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Frame generation: the newer frame's motion, from the game's own velocity and depth (FF Resonance's own code).
+// UE writes a velocity texture (R16G16 UNORM, EncodeVelocityToTexture: V * 0.499 * 0.5 + 32767 / 65535, V the
+// clip-space xy motion "now minus before"; 0 where nothing was drawn into it: objects without motion of their own,
+// whose screen motion is the camera's) and a reversed-Z depth. Per motion texel this pass keeps, from the 3x3 around
+// it, the nearest texel's (largest depth) velocity, as FSR 3.1's dilation does, so the edges of moving objects move
+// with them:
+//   xy  where the surface was in the older frame, relative to here, in pixels of the game's frame (B -> A)
+//   z   log2 of the device depth (larger = nearer; -24 where there is no depth)
+//   w   1: a velocity was written (a moving object), 0: none (camera motion only: optical flow's job), 0.25: one was
+//       written but the check below refused it (xy keeps it, for the next frame's check; users see a still surface)
+//   a.xy  motion size (the velocity texture's); a.zw  depth size
+//   b.x   flags: 1 velocity valid, 2 depth valid (32-bit float), 4 depth is 16-bit UNORM, 8 check the velocity against
+//         the pictures (bindings 1 A, 2 B), 16 and against A's motion (binding 3); b.y depth row length (texels)
+//   f.xy  the game's frame size in pixels; f.z  the encoding's bias (32767/65535); f.w  1 / the encoding's scale
+//   g     the view rectangle in the velocity texture (x, y, w, h): outside it nothing moves (the texels there are
+//         not this frame's)
+//   binding 0  the velocity (R16G16 UNORM); binding 6  the motion (RGBA16F); binding 9  the depth (raw copy);
+//   binding 11  per 8x8 tile of motion texels, 8 uints: the check's sums (see below), for fg_check
+//
+// The check (flag 8): a game's velocity can be wrong. In FF Resonance's cutscenes the characters carry a camera
+// motion that is not the picture's (a soldier standing still: 90 pixels a frame), and an interpolation by it draws
+// them twice. Per 8x8 tile of moving texels, two tests:
+//   - A's motion where the vector says the surface was (flag 16): a moving surface with about the same vector there
+//     (a real motion finds the object itself in A; a wrong one mostly finds the background);
+//   - the pictures: how well B's agrees with A's moved by the vector, against unmoved.
+// This pass sums them per tile; fg_check decides per object (the tiles around with about the same vector) and marks
+// the texels of failed objects (w 0.25: optical flow takes them).
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D velTex;
+layout(set = 0, binding = 6) uniform writeonly image2D motionOut;
+layout(std430, set = 0, binding = 9) readonly buffer DepthBuf { uint d[]; } depthBuf;
+layout(set = 0, binding = 1) uniform sampler2D picA;
+layout(set = 0, binding = 2) uniform sampler2D picB;
+layout(set = 0, binding = 3) uniform sampler2D motA;
+layout(std430, set = 0, binding = 11) writeonly buffer Tiles { uint t[]; } tiles;
+
+shared uint s_n, s_nin, s_nc, s_ev, s_e0;
+shared int s_vx, s_vy;
+
+float luma_at(sampler2D s, vec2 p) { return dot(textureLod(s, p / pc.f.xy, 0.0).rgb, vec3(0.299, 0.587, 0.114)); }
+
+float depth_at(ivec2 p)
+{
+    uint flags = uint(pc.b.x);
+    if ((flags & 6u) == 0u)
+        return 0.0;
+    // the depth's own texel for this motion texel (the sizes may differ)
+    ivec2 q = ivec2((vec2(p) + 0.5) * vec2(pc.a.zw) / vec2(pc.a.xy));
+    q = clamp(q, ivec2(0), pc.a.zw - 1);
+    uint i = uint(q.y) * uint(pc.b.y) + uint(q.x);
+    if ((flags & 2u) != 0u)
+        return uintBitsToFloat(depthBuf.d[i]);
+    uint w = depthBuf.d[i >> 1u];
+    return float((i & 1u) != 0u ? w >> 16u : w & 0xffffu) / 65535.0;
+}
+
+void main()
+{
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    bool valid = o.x < pc.a.x && o.y < pc.a.y;
+    bool check = (uint(pc.b.x) & 8u) != 0u;
+    if (gl_LocalInvocationIndex == 0u)
+        s_n = 0u, s_nin = 0u, s_nc = 0u, s_ev = 0u, s_e0 = 0u, s_vx = 0, s_vy = 0;
+    if (check)
+        barrier();
+    o = min(o, pc.a.xy - 1);
+    ivec2 lo = ivec2(pc.g.xy), hi = ivec2(pc.g.xy + pc.g.zw) - 1;
+    bool inside = all(greaterThanEqual(o, lo)) && all(lessThanEqual(o, hi));
+    bool haveVel = (uint(pc.b.x) & 1u) != 0u && inside;
+    float bestD = -1.0;
+    vec2 bestEnc = vec2(0.0);
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+        {
+            ivec2 p = clamp(o + ivec2(dx, dy), lo, hi);
+            float d = depth_at(p);
+            if (!(d >= 0.0 && d <= 1.0)) // NaN or out of range
+                d = 0.0;
+            // the centre wins ties, so flat areas keep their own vectors
+            if (d > bestD || (d == bestD && dx == 0 && dy == 0))
+            {
+                bestD = d;
+                bestEnc = haveVel ? texelFetch(velTex, p, 0).xy : vec2(0.0);
+            }
+        }
+    bool moving = haveVel && (bestEnc.x > 0.0 || bestEnc.y > 0.0);
+    vec2 mv = vec2(0.0);
+    if (moving)
+    {
+        vec2 V = (bestEnc - pc.f.z) * pc.f.w;       // clip space, now - before
+        mv = vec2(-V.x, V.y) * 0.5 * pc.f.xy;       // pixels, before - now (NDC y points up, pixels down)
+        if (!(abs(mv.x) < 4096.0 && abs(mv.y) < 4096.0))
+        {
+            mv = vec2(0.0);
+            moving = false;
+        }
+    }
+    if (check)
+    {
+        // B's picture here against A's picture where the vector says the surface was, and where it is now (five luma
+        // taps 2 pixels apart; the frame position of this texel through the view rectangle)
+        if (moving && valid)
+        {
+            vec2 p = (vec2(o) + 0.5 - pc.g.xy) * pc.f.xy / pc.g.zw;
+            const vec2 tap[5] = vec2[5](vec2(0.0), vec2(2.0, 0.0), vec2(-2.0, 0.0), vec2(0.0, 2.0), vec2(0.0, -2.0));
+            float ev = 0.0, e0 = 0.0;
+            for (int k = 0; k < 5; ++k)
+            {
+                float b = luma_at(picB, p + tap[k]);
+                ev += abs(b - luma_at(picA, p + mv + tap[k]));
+                e0 += abs(b - luma_at(picA, p + tap[k]));
+            }
+            atomicAdd(s_n, 1u);
+            atomicAdd(s_vx, int(round(mv.x * 16.0)));
+            atomicAdd(s_vy, int(round(mv.y * 16.0)));
+            atomicAdd(s_ev, uint(ev * 200.0));   // (1000 per luma unit, mean of the five taps)
+            atomicAdd(s_e0, uint(e0 * 200.0));
+            // (texels whose surface was outside the view in A are not counted)
+            ivec2 qa = ivec2(floor(vec2(o) + 0.5 + mv * pc.g.zw / pc.f.xy));
+            if ((uint(pc.b.x) & 16u) != 0u && all(greaterThanEqual(qa, lo)) && all(lessThanEqual(qa, hi)))
+            {
+                vec4 ma = texelFetch(motA, qa, 0);
+                atomicAdd(s_nin, 1u);
+                if (ma.w > 0.1 && length(ma.xy - mv) <= max(1.5, 0.25 * max(length(ma.xy), length(mv))))
+                    atomicAdd(s_nc, 1u);
+            }
+        }
+        barrier();
+        if (gl_LocalInvocationIndex == 0u)
+        {
+            // [0] moving texels, [1] of them with A's position inside the view, [2] of those that found the object
+            // there, [3] picture error under the vectors, [4] unmoved (1000 per luma unit), [5], [6] the vectors' sum
+            // (1/16 pixel), [7] 0
+            uint i = (gl_WorkGroupID.y * gl_NumWorkGroups.x + gl_WorkGroupID.x) * 8u;
+            tiles.t[i] = s_n, tiles.t[i + 1u] = s_nin, tiles.t[i + 2u] = s_nc, tiles.t[i + 3u] = s_ev;
+            tiles.t[i + 4u] = s_e0, tiles.t[i + 5u] = uint(s_vx), tiles.t[i + 6u] = uint(s_vy), tiles.t[i + 7u] = 0u;
+        }
+    }
+    if (!valid)
+        return;
+    float z = bestD > 0.0 ? log2(max(bestD, 1e-7)) : -24.0;
+    imageStore(motionOut, o, vec4(mv, z, moving ? 1.0 : 0.0));
+}

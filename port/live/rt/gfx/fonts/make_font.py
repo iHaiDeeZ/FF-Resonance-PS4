@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Generates port/live/rt/gfx/overlay_lato.h: the quick menu's font atlas (gfx/overlay.c).
+
+Lato Regular and Lato Black (SIL Open Font License 1.1, fonts/LICENSE-Lato.txt), ASCII 32..126 and a few more (EXTRA), as single-channel signed distance
+fields: each texel holds the distance to the glyph's outline, 0.5 on it, +-SPREAD em-pixels at 1 and 0. The overlay
+draws them at any size with a sharp, antialiased edge, a heavier weight (a lower threshold) and a soft glow (a wide
+falloff) from the same texels.
+
+Method: each glyph is rasterized at SS x the em size, its outline pixels found, and every texel of the atlas cell
+takes the exact distance to the nearest one (numpy, no scipy). Shelf packing into an atlas FONT_ATLAS_W wide.
+Kerning: none (Lato's pairs are in GPOS, which Pillow's basic layout does not apply).
+
+    python port/live/rt/gfx/fonts/make_font.py            (Pillow and numpy; Windows or Linux)
+    FONT_PREVIEW=preview.png python .../make_font.py      also writes the atlas as an image
+"""
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "..", "overlay_lato.h")
+FACES = [("Lato-Regular.ttf", "regular"), ("Lato-Black.ttf", "black")]
+EM = 48          # pixels per em in the atlas
+SPREAD = 6       # distance range each side of the outline, atlas pixels
+SS = 4           # supersampling of the outline
+ATLAS_W = 1024
+EXTRA = [0x00B7, 0x2013, 0x2014, 0x2026, 0x00D7, 0x2022, 0x00B0]   # middle dot, en and em dash, ellipsis, times, bullet,
+# degree
+CODES = list(range(32, 127)) + EXTRA
+
+
+def glyph_sdf(font_hi, ch):
+    """(sdf array uint8 [h, w], ox, oy) with ox, oy the cell's top left from the pen on the baseline, atlas px."""
+    l, t, r, b = font_hi.getbbox(ch, anchor="ls")
+    if r <= l or b <= t:
+        return None
+    # the cell in atlas pixels, the outline's box grown by the spread
+    x0, y0 = int(np.floor(l / SS)) - SPREAD, int(np.floor(t / SS)) - SPREAD
+    x1, y1 = int(np.ceil(r / SS)) + SPREAD, int(np.ceil(b / SS)) + SPREAD
+    w, h = x1 - x0, y1 - y0
+    # the outline at SS x, over the same cell (and one more pixel around for the edge test)
+    W, H = w * SS + 2, h * SS + 2
+    img = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(img).text((1 - x0 * SS, 1 - y0 * SS), ch, font=font_hi, fill=255, anchor="ls")
+    m = np.asarray(img) >= 128
+    edge = np.zeros_like(m)
+    edge[1:-1, 1:-1] = m[1:-1, 1:-1] & ~(m[:-2, 1:-1] & m[2:, 1:-1] & m[1:-1, :-2] & m[1:-1, 2:])
+    ey, ex = np.nonzero(edge)
+    # texel centres in the supersampled image
+    gy, gx = np.mgrid[0:h, 0:w]
+    sx = (gx + 0.5) * SS + 1
+    sy = (gy + 0.5) * SS + 1
+    samples = np.stack([sx.ravel(), sy.ravel()], 1).astype(np.float32)
+    pts = np.stack([ex + 0.5, ey + 0.5], 1).astype(np.float32)
+    best = np.full(len(samples), 1e9, np.float32)
+    for i in range(0, len(pts), 2048):
+        p = pts[i:i + 2048]
+        d = (samples[:, None, 0] - p[None, :, 0]) ** 2 + (samples[:, None, 1] - p[None, :, 1]) ** 2
+        best = np.minimum(best, d.min(1))
+    dist = (np.sqrt(best) - 0.5) / SS                     # atlas pixels to the outline
+    inside = m[np.clip(sy.ravel().astype(int), 0, H - 1), np.clip(sx.ravel().astype(int), 0, W - 1)]
+    signed = np.where(inside, dist, -dist)
+    v = np.clip(0.5 + signed / (2.0 * SPREAD), 0.0, 1.0)
+    return (np.round(v * 255).astype(np.uint8).reshape(h, w), x0, y0)
+
+
+def main():
+    faces = []
+    for fname, name in FACES:
+        path = os.path.join(HERE, fname)
+        f = ImageFont.truetype(path, EM)
+        fh = ImageFont.truetype(path, EM * SS)
+        asc, desc = f.getmetrics()
+        cap = -fh.getbbox("H", anchor="ls")[1] / SS
+        xh = -fh.getbbox("x", anchor="ls")[1] / SS
+        glyphs = []
+        for cp in CODES:
+            ch = chr(cp)
+            adv = fh.getlength(ch) / SS
+            g = glyph_sdf(fh, ch)
+            glyphs.append((cp, adv, g))
+        faces.append((name, asc, desc, cap, xh, glyphs))
+        print(f"{name}: ascent {asc} descent {desc} cap {cap:.1f} x {xh:.1f}", file=sys.stderr)
+
+    # shelf packing, tallest first
+    items = [(fi, gi) for fi, face in enumerate(faces) for gi, g in enumerate(face[5]) if g[2] is not None]
+    items.sort(key=lambda k: -faces[k[0]][5][k[1]][2][0].shape[0])
+    pos = {}
+    x = y = shelf = 0
+    for fi, gi in items:
+        a = faces[fi][5][gi][2][0]
+        h, w = a.shape
+        if x + w > ATLAS_W:
+            x, y, shelf = 0, y + shelf + 1, 0
+        pos[(fi, gi)] = (x, y)
+        x += w + 1
+        shelf = max(shelf, h)
+    atlas_h = (y + shelf + 4) // 4 * 4
+    atlas = np.zeros((atlas_h, ATLAS_W), np.uint8)
+    for (fi, gi), (px, py) in pos.items():
+        a = faces[fi][5][gi][2][0]
+        atlas[py:py + a.shape[0], px:px + a.shape[1]] = a
+    if os.environ.get("FONT_PREVIEW"):
+        Image.fromarray(atlas).save(os.environ["FONT_PREVIEW"])
+
+    o = []
+    o.append("// Generated by port/live/rt/gfx/fonts/make_font.py: do not edit. The quick menu's font (gfx/overlay.c).")
+    o.append("// Lato Regular and Lato Black by Lukasz Dziedzic, SIL Open Font License 1.1 (gfx/fonts/LICENSE-Lato.txt),")
+    o.append("// as signed distance fields: a texel is 0.5 on the outline, 0 and 1 at FONT_SPREAD atlas pixels outside and")
+    o.append("// inside. Glyph metrics in atlas pixels at FONT_EM pixels per em; adv64 in 1/64 pixel.")
+    o.append("#pragma once")
+    o.append("#include <stdint.h>")
+    o.append("")
+    o.append(f"enum {{ FONT_ATLAS_W = {ATLAS_W}, FONT_ATLAS_H = {atlas_h}, FONT_EM = {EM}, FONT_SPREAD = {SPREAD}, "
+             f"FONT_FACES = {len(faces)}, FONT_NCODES = {len(CODES)} }};")
+    o.append("enum { FONT_REGULAR, FONT_BLACK };")
+    o.append("")
+    o.append("typedef struct {")
+    o.append("    uint16_t x, y;      // the cell in the atlas (w == 0: nothing drawn, a space)")
+    o.append("    uint8_t w, h;")
+    o.append("    int8_t ox, oy;      // the cell's top left from the pen on the baseline")
+    o.append("    uint16_t adv64;     // advance")
+    o.append("} FontGlyph;")
+    o.append("")
+    o.append("typedef struct {")
+    o.append("    int16_t ascent, descent, cap, xheight;")
+    o.append("} FontFace;")
+    o.append("")
+    o.append("// the code points, in glyph order: 32..126 then the extras")
+    o.append("static const uint16_t overlay_font_codes[FONT_NCODES] = {" +
+             ", ".join(str(c) for c in CODES) + "};")
+    o.append("")
+    o.append("static const FontFace overlay_font_face[FONT_FACES] = {")
+    for name, asc, desc, cap, xh, _ in faces:
+        o.append(f"    {{{asc}, {desc}, {int(round(cap))}, {int(round(xh))}}},   // {name}")
+    o.append("};")
+    o.append("")
+    o.append("static const FontGlyph overlay_font_glyph[FONT_FACES][FONT_NCODES] = {")
+    for fi, (name, _, _, _, _, glyphs) in enumerate(faces):
+        o.append(f"    {{   // {name}")
+        line = "       "
+        for gi, (cp, adv, g) in enumerate(glyphs):
+            if g is None:
+                ent = f" {{0, 0, 0, 0, 0, 0, {int(round(adv * 64))}}},"
+            else:
+                px, py = pos[(fi, gi)]
+                hh, ww = g[0].shape
+                ent = f" {{{px}, {py}, {ww}, {hh}, {g[1]}, {g[2]}, {int(round(adv * 64))}}},"
+            if len(line) + len(ent) > 118:
+                o.append(line)
+                line = "       "
+            line += ent
+        o.append(line)
+        o.append("    },")
+    o.append("};")
+    o.append("")
+    o.append(f"// FONT_ATLAS_W x FONT_ATLAS_H texels, two hexadecimal digits each, row by row")
+    o.append("static const char overlay_font_sdf_hex[] =")
+    flat = atlas.tobytes().hex()
+    for i in range(0, len(flat), 112):
+        o.append(f'    "{flat[i:i + 112]}"')
+    o.append("    ;")
+    with open(OUT, "w", newline="\n") as fp:
+        fp.write("\n".join(o) + "\n")
+    print(f"{OUT}: atlas {ATLAS_W}x{atlas_h}, {len(items)} glyphs, {os.path.getsize(OUT) / 1024:.0f} KiB",
+          file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

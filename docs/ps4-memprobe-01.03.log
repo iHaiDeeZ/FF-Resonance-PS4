@@ -1,0 +1,126 @@
+memprobe 01.03 entered 0x00000000
+memprobe 01.03: flexible available 443 MiB, direct memory 4608 MiB 0x00000000
+P1 virtual address map 0-0x800000000000 (sceKernelVirtualQuery, merged runs) 0x00000000
+P1 0x400000-0x408000 32 KiB prot 0x5 type 0 flags 0x11 'executable' 0x00000000
+P1 0x408000-0x414000 48 KiB prot 0x1 type 0 flags 0x11 'executable' 0x00000000
+P1 0x414000-0x418000 16 KiB prot 0x3 type 0 flags 0x11 'executable' 0x00000000
+P1 0x200000000-0x20000c000 48 KiB prot 0x3 type 0 flags 0x11 'anon:0008004ae7d1' 0x00000000
+P1 0x20000c000-0x200010000 16 KiB prot 0x1 type 0 flags 0x11 'SceShellCoreUtil' 0x00000000
+P1 0x200010000-0x200014000 16 KiB prot 0x3 type 0 flags 0x11 'anon:0008008351c7' 0x00000000
+P1 0x7eedf8000-0x7eedfc000 16 KiB prot 0x0 type 0 flags 0x1 '(NoName)eboot.bin' 0x00000000
+P1 0x7eedfc000-0x7eeffc000 2048 KiB prot 0x3 type 0 flags 0x15 'main stack' 0x00000000
+P1 0x7eeffc000-0x7ef000000 16 KiB prot 0x5 type 0 flags 0x0 '(NoName)SceSysCore.elf' 0x00000000
+P1 end: 9 entries, stopped at 0x7ef000000 0x8002000d
+P1 eboot code 0x400490: vquery 0x400000-0x408000 prot 0x5 type 0 flags 0x11 name 'executable' | qprot rc 0x0 0x400000-0x408000 prot 0x5 0x00000000
+P1 eboot data 0x41622c: vquery 0x414000-0x418000 prot 0x3 type 0 flags 0x11 name 'executable' | qprot rc 0x0 0x414000-0x418000 prot 0x3 0x00000000
+P1 stack 0x7eeffaae8: vquery 0x7eedfc000-0x7eeffc000 prot 0x3 type 0 flags 0x15 name 'main stack' | qprot rc 0x0 0x7eedfc000-0x7eeffc000 prot 0x3 0x00000000
+P1 libc strlen 0x404920: vquery 0x400000-0x408000 prot 0x5 type 0 flags 0x11 name 'executable' | qprot rc 0x0 0x400000-0x408000 prot 0x5 0x00000000
+P1 anchor 0x20000000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x8002000d 0x0-0x0 prot 0xffffffff 0x8002000d
+P1 anchor 0x200000000: vquery 0x200000000-0x20000c000 prot 0x3 type 0 flags 0x11 name 'anon:0008004ae7d1' | qprot rc 0x0 0x200000000-0x20000c000 prot 0x3 0x00000000
+P1 anchor 0x800000000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x0 0x800000000-0x800054000 prot 0x5 0x8002000d
+P1 anchor 0x1000000000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x8002000d 0x0-0x0 prot 0xffffffff 0x8002000d
+P1 anchor 0x5fc1350000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x8002000d 0x0-0x0 prot 0xffffffff 0x8002000d
+P1 anchor 0x7000000000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x8002000d 0x0-0x0 prot 0xffffffff 0x8002000d
+P1 anchor 0x8000000000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x8002000d 0x0-0x0 prot 0xffffffff 0x8002000d
+P1 anchor 0xfc00000000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x8002000d 0x0-0x0 prot 0xffffffff 0x8002000d
+P2 reservations 0x00000000
+P2 reserve 512 GiB anywhere -> 0x0 0x8002000c
+P2 reserve 64 GiB with hint 0x8000000000 (not fixed) -> 0x8000000000 0x00000000
+P2 alt base reserve fixed+no-overwrite 0x1000000000 len 0x8000000000 (524288 MiB) -> 0x1000000000 0x00000000
+P2 alt base released 0x00000000
+P2 GUEST_BASE reserve fixed+no-overwrite 0x8000000000 len 0x8000000000 (524288 MiB) -> 0x8000000000 0x80020016
+P2 GUEST_BASE reserve fixed+no-overwrite 0x8000000000 len 0x7c00000000 (507904 MiB) -> 0x8000000000 0x00000000
+P2 GUEST_BASE 0x8000000000 size 496 GiB 0x00000000
+P2 identity modules reserve fixed+no-overwrite 0x7000000000 len 0xb100000 (177 MiB) -> 0x7000000000 0x00000000
+P2 identity HID reserve fixed+no-overwrite 0x5fc1350000 len 0x40000 (0 MiB) -> 0x5fc1350000 0x00000000
+P2 identity 0x1000000000 reserve fixed+no-overwrite 0x1000000000 len 0x40000000 (1024 MiB) -> 0x1000000000 0x00000000
+P2 identity low stacks reserve fixed+no-overwrite 0x20000000 len 0x12000000 (288 MiB) -> 0x20000000 0x00000000
+P2 inside GUEST_BASE reservation 0xf000000000: vquery 0x8000000000-0xfc00000000 prot 0x0 type 0 flags 0x0 name 'anon:000000403e50' | qprot rc 0x0 0x8000000000-0xfc00000000 prot 0x0 0x00000000
+P3 direct memory MAP_FIXED with readback 0x00000000
+P3 allocate 64 MiB direct memory -> phys 0x200000 0x00000000
+P3 A GB+0x7000000000 map over reservation at 0xf000000000 len 0x1000000 phys 0x200000 align 0x4000 -> 0xf000000000 0x00000000
+P3 A readback 0xf000000000+0x1000000: 8192 words, 0 write faults, 0 read faults, 0 wrong 0x00000000
+P3 A 0xf000000000: vquery 0xf000000000-0xf001000000 prot 0x3 type 0 flags 0x12 name 'anon:00000040400d' | qprot rc 0x0 0xf000000000-0xf001000000 prot 0x3 0x00000000
+P3 B GB+0x20000000 map over reservation at 0x8020000000 len 0x1000000 phys 0x1200000 align 0x4000 -> 0x8020000000 0x00000000
+P3 B readback 0x8020000000+0x1000000: 8192 words, 0 write faults, 0 read faults, 0 wrong 0x00000000
+P3 C identity 0x7000000000 map over reservation at 0x7000000000 len 0x1000000 phys 0x2200000 align 0x4000 -> 0x7000000000 0x00000000
+P3 C readback 0x7000000000+0x1000000: 8192 words, 0 write faults, 0 read faults, 0 wrong 0x00000000
+P3 C 0x7000000000: vquery 0x7000000000-0x7001000000 prot 0x3 type 0 flags 0x12 name 'anon:00000040400d' | qprot rc 0x0 0x7000000000-0x7001000000 prot 0x3 0x00000000
+P3 work mapping 0xf000000000, scratch 0xf100000000, map over reservation works 0x00000000
+P4 alignment and protection granularity 0x00000000
+P4 map 16 KiB at 4 KiB-aligned 0xf100001000, align arg 0x4000 0x00000000
+P4 va4k map over reservation at 0xf100001000 len 0x4000 phys 0x3200000 align 0x4000 -> 0xf100001000 0x80020016
+P4 va4k map after munmap (rc 0x0) at 0xf100001000 -> 0xf100001000 0x80020016
+P4 map 16 KiB at 4 KiB-aligned 0xf100001000, align arg 0x1000 0x00000000
+P4 va4k map over reservation at 0xf100001000 len 0x4000 phys 0x3200000 align 0x1000 -> 0xf100001000 0x80020016
+P4 va4k map after munmap (rc 0x0) at 0xf100001000 -> 0xf100001000 0x80020016
+P4 map 16 KiB at 4 KiB-aligned 0xf100001000, align arg 0x0 0x00000000
+P4 va4k map over reservation at 0xf100001000 len 0x4000 phys 0x3200000 align 0x0 -> 0xf100001000 0x80020016
+P4 va4k map after munmap (rc 0x0) at 0xf100001000 -> 0xf100001000 0x80020016
+P4 phys4k map over reservation at 0xf100100000 len 0x4000 phys 0x3241000 align 0x4000 -> 0xf100100000 0x80020016
+P4 phys4k map after munmap (rc 0x0) at 0xf100100000 -> 0xf100100000 0x80020016
+P4 len4k map over reservation at 0xf100200000 len 0x1000 phys 0x3280000 align 0x4000 -> 0xf100200000 0x80020016
+P4 len4k map after munmap (rc 0x0) at 0xf100200000 -> 0xf100200000 0x80020016
+P4 mprotect R 4 KiB at +0x1000: stores faulting at +0,+1000,+2000,+3000,+4000 mask 0xf 0x00000000
+P4 4 KiB RO store fault sig 11 code 2 si_addr 0xf000103000 (differs) mc_addr 0xf000103000 err 0x7 trapno 12 rip probe_st 0x00000000
+P4 after 4 KiB mprotect 0xf000101000: vquery 0xf000100000-0xf000104000 prot 0x1 type 0 flags 0x12 name 'anon:00000040400d' | qprot rc 0x0 0xf000100000-0xf000104000 prot 0x1 0x00000000
+P4 restore RW 16 KiB; store at +0x1000 faults: 0 0x00000000
+P4 mprotect R 16 KiB at +0x8000: stores faulting at +7ff8,+8000,+bff8,+c000 mask 0x6, load faults 0 0x00000000
+P4 after 16 KiB mprotect 0xf000108000: vquery 0xf000108000-0xf00010c000 prot 0x1 type 0 flags 0x12 name 'anon:00000040400d' | qprot rc 0x0 0xf000108000-0xf00010c000 prot 0x1 0x00000000
+P4 restore RW; store faults: 0 0x00000000
+P4 mprotect none 16 KiB: load faults 1 0x00000000
+P4 none load fault sig 11 code 2 si_addr 0xf000110000 (exact) mc_addr 0xf000110000 err 0x4 trapno 12 rip probe_ld 0x00000001
+P4 restore RW; load faults: 0 0x00000000
+P5 one physical page at two addresses 0x00000000
+P5 first view map over reservation at 0xf100400000 len 0x4000 phys 0x3300000 align 0x4000 -> 0xf100400000 0x00000000
+P5 second view (aliasing off) map over reservation at 0xf100500000 len 0x4000 phys 0x3300000 align 0x4000 -> 0xf100500000 0x80020010
+P5 second view (aliasing off) map after munmap (rc 0x0) at 0xf100500000 -> 0xf100500000 0x80020010
+P5 sceKernelEnableDmemAliasing 0x00000000
+P5 second view (aliasing on) map over reservation at 0xf100500000 len 0x4000 phys 0x3300000 align 0x4000 -> 0xf100500000 0x00000000
+P5 coherence 0xf100400000<->0xf100500000: coherent (faults 0, read 0x1111222233334444 0x5555666677778888) 0x00000000
+P5 RX view map over reservation at 0xf100600000 len 0x4000 phys 0x3300000 align 0x4000 -> 0xf100600000 0x80020016
+P5 RX view map after munmap (rc 0x0) at 0xf100600000 -> 0xf100600000 0x80020016
+P6 unmap and remap inside a fixed mapping 0x00000000
+P6 munmap 16 KiB at 0xf000200000; load there faults 1 0x00000000
+P6 hole load fault sig 11 code 1 si_addr 0xf000200000 (exact) mc_addr 0xf000200000 err 0x4 trapno 12 rip probe_ld 0x00000001
+P6 hole 0xf000200000: vquery 0x0-0x0 prot 0x0 type 0 flags 0x0 name '' | qprot rc 0x8002000d 0x0-0x0 prot 0xffffffff 0x8002000d
+P6 map other physical 0x3400000 into the hole -> 0xf000200000 0x00000000
+P6 hole readback 0xf000200000+0x4000: 8 words, 0 write faults, 0 read faults, 0 wrong 0x00000000
+P6 neighbours intact: below 0xf0001f999e above 0xf000202666 0x00000000
+P6 MAP_FIXED over a live mapping -> 0xf000300000; old value gone (read 0x0) 0x00000000
+P7 fault handler: si_addr and resume 0x00000000
+P7 load from reserved unmapped 0xf100a00123: faults 1 value 0xfa017fa017fa017f 0x00000001
+P7 load fault sig 11 code 2 si_addr 0xf100a00123 (exact) mc_addr 0xf100a00123 err 0x4 trapno 12 rip probe_ld 0x00000001
+P7 store fault sig 11 code 2 si_addr 0xf100a0012b (exact) mc_addr 0xf100a0012b err 0x6 trapno 12 rip probe_st 0x00000001
+P7 load outside reservations fault sig 11 code 1 si_addr 0x6f00000040 (exact) mc_addr 0x6f00000040 err 0x4 trapno 12 rip probe_ld 0x00000001
+P7 store to read-only fault sig 11 code 2 si_addr 0xf000400010 (exact) mc_addr 0xf000400010 err 0x7 trapno 12 rip probe_st 0x00000001
+P7 resume after mprotect in handler: 1 handler calls, fix rc 0x0, value 0x7777777777777777 -> resumed 0x00000000
+P7 resume after mapping direct memory in handler: 1 handler calls, munmap rc 0xffffffff, value 0x8888888888888888 -> resumed 0x00000000
+P9 timing: 100000000 accesses each, tsc frequency 1594059198 Hz 0x00000000
+P9 load direct 16 KiB: 1.20 ns/access (1.91 tsc ticks/access; process time 1.20 ns/access) 0x00000000
+P9 load base+guest 16 KiB: 1.20 ns/access (1.91 tsc ticks/access; process time 1.20 ns/access) 0x00000000
+P9 load call+table 16 KiB: 5.77 ns/access (9.20 tsc ticks/access; process time 5.77 ns/access) 0x00000000
+P9 store direct 16 KiB: 2.40 ns/access (3.82 tsc ticks/access; process time 2.40 ns/access) 0x00000000
+P9 store call+table 16 KiB: 5.77 ns/access (9.21 tsc ticks/access; process time 5.77 ns/access) 0x00000000
+P9 load direct 1024 KiB: 3.84 ns/access (6.13 tsc ticks/access; process time 3.84 ns/access) 0x00000000
+P9 load base+guest 1024 KiB: 3.84 ns/access (6.13 tsc ticks/access; process time 3.84 ns/access) 0x00000000
+P9 load call+table 1024 KiB: 9.63 ns/access (15.35 tsc ticks/access; process time 9.63 ns/access) 0x00000000
+P9 store direct 1024 KiB: 4.75 ns/access (7.58 tsc ticks/access; process time 4.75 ns/access) 0x00000000
+P9 store call+table 1024 KiB: 9.05 ns/access (14.44 tsc ticks/access; process time 9.05 ns/access) 0x00000000
+release 64 MiB direct memory 0x00000000
+memprobe flexible available after (MiB in value) 0x000001bb
+memprobe 01.03 summary: GUEST_BASE 0x8000000000 496 GiB | identity 7000:1 hid:1 1000:1 low:1 | map over reservation 1 | A 1 B 1 C 1 0x00000000
+memprobe 01.03 summary: va4k map 0, RO-4k store mask 15, RO-16k store mask 6 | alias 1 (enable 1) rw+rx 0 | remap 1 replace 1 | si_addr 1 err.write 1 resume mprotect 1 resume map 1 0x00000000
+memprobe 01.03 done 0x00000000
+PASS: memprobe 01.03 done 0x00000000
+load dialog module 0x00000000
+common dialog init 0x00000000
+message dialog init 0x00000000
+message dialog open 0x00000000
+dialog status 0x00000002
+dialog status 0x00000003
+reading dialog result 0x00000000
+dialog result 0x00000000
+terminating message dialog 0x00000000
+message dialog terminated 0x00000000
+requesting shell exit 0x00000000

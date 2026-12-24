@@ -1,0 +1,31 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Optical flow pass 1: one level of the luma pyramid, a 2x2 box filter (R8 -> R8).
+// Adapted from the AMD FidelityFX SDK (FSR 3.1 optical flow, ffx_opticalflow_compute_luminance_pyramid), through
+// github.com/Swordpdf/ps5-fgng shaders/fsr3/of_downsample.comp. SPDX-License-Identifier: MIT (Copyright (C) 2026
+// Advanced Micro Devices, Inc.; the licence: ../LICENSE-FidelityFX.txt).
+// FF Resonance changes: our binding and push constant layout (fg_common.glsl).
+//   a.xy  size of the coarser level; binding 0  the finer level; binding 6  the coarser level
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D srcLuma;
+layout(set = 0, binding = 6) uniform writeonly image2D dstLuma;
+
+void main()
+{
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (o.x >= pc.a.x || o.y >= pc.a.y)
+        return;
+
+    ivec2 hi = textureSize(srcLuma, 0) - 1;
+    ivec2 base = o * 2;
+    uint l00 = luma_at(srcLuma, min(base + ivec2(0, 0), hi));
+    uint l10 = luma_at(srcLuma, min(base + ivec2(1, 0), hi));
+    uint l01 = luma_at(srcLuma, min(base + ivec2(0, 1), hi));
+    uint l11 = luma_at(srcLuma, min(base + ivec2(1, 1), hi));
+
+    uint avg = (l00 + l10 + l01 + l11 + 2u) >> 2u;
+    imageStore(dstLuma, o, luma_px(avg));
+}

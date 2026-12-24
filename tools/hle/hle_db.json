@@ -1,0 +1,82 @@
+{
+ "version": 1,
+ "functions": [
+  {
+   "kind": "memchr",
+   "hash": "d94753f8d301e6c7a02c0f5e391aff51",
+   "words": 116,
+   "name": "memchr",
+   "seen": "sdk+0x5831a0 of FF Resonance"
+  },
+  {
+   "kind": "memcmp",
+   "hash": "fb7384e24d9cba9b16eee6b93fa6c0a6",
+   "words": 64,
+   "name": "memcmp",
+   "seen": "sdk+0x5b2280 of FF Resonance"
+  },
+  {
+   "kind": "memmove",
+   "hash": "69f215a3b126af693e9ae58ace183b27",
+   "words": 144,
+   "name": "__memcpy_aarch64",
+   "seen": "sdk+0x5b1dc0 of FF Resonance"
+  },
+  {
+   "kind": "memmove",
+   "hash": "086bef20c52848b5627c653c1ee3cef3",
+   "words": 92,
+   "name": "memmove",
+   "seen": "sdk+0x583800 of FF Resonance"
+  },
+  {
+   "kind": "memset",
+   "hash": "81816ccdfedcac2097e2dbcc3669d869",
+   "words": 52,
+   "name": "memset",
+   "seen": "sdk+0x583ac0 of FF Resonance"
+  },
+  {
+   "kind": "strchr",
+   "hash": "aa93b187a205f42037a7eae300f1b4d0",
+   "words": 12,
+   "name": "strchr",
+   "seen": "sdk+0x59bfa0 of FF Resonance"
+  },
+  {
+   "kind": "strchrnul",
+   "hash": "090cccaf1f6dce18d81791cad63e31df",
+   "words": 104,
+   "name": "strchrnul",
+   "seen": "sdk+0x59bfd0 of FF Resonance"
+  },
+  {
+   "kind": "strcmp",
+   "hash": "a6fe457eb26ada484605ec17a35e4822",
+   "words": 64,
+   "name": "strcmp",
+   "seen": "sdk+0x5b2380 of FF Resonance"
+  },
+  {
+   "kind": "strlen",
+   "hash": "639423d9ab872005b596b3e3d5f5ad87",
+   "words": 64,
+   "name": "strlen",
+   "seen": "sdk+0x59c630 of FF Resonance"
+  },
+  {
+   "kind": "strncmp",
+   "hash": "6b2e7fae58ae6c47b2cead16e181ada7",
+   "words": 77,
+   "name": "strncmp",
+   "seen": "sdk+0x5b2480 of FF Resonance"
+  },
+  {
+   "kind": "wcslen",
+   "hash": "0bd70c0574c6541e685763debadebe00",
+   "words": 8,
+   "name": "wcslen",
+   "seen": "sdk+0x59d4d0 of FF Resonance"
+  }
+ ]
+}

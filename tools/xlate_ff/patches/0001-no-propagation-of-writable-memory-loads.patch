@@ -1,0 +1,55 @@
+--- a/src/Ryujinx.Graphics.Shader/StructuredIr/AstOptimizer.cs
++++ b/src/Ryujinx.Graphics.Shader/StructuredIr/AstOptimizer.cs
+@@ -35,6 +35,11 @@
+                         // instead of the wave's lane count: TotK's active camera alpha counted 4 of 44 player pixels and
+                         // faded an actor in front of Link out completely.
+                         isWorthPropagating &= !ReadsActiveLanes(assignment.Source);
++
++                        // FF: a load of memory the shader can write stays where it is. Propagated, it ran at its use, after
++                        // stores to the same address: Niagara's groupshared prefix sums (load a, store 0, store a to the next
++                        // cell, load that cell) counted every GPU particle four times and scattered the output slots.
++                        isWorthPropagating &= !ReadsWritableMemory(assignment.Source);
+ 
+                         // TOTK: SPIR-V passes call arguments by pointer to a variable (StructuredProgram copies them
+                         // into temporaries); folding an expression into a call argument breaks GenerateCall.
+@@ -81,6 +86,40 @@
+             for (int index = 0; index < op.SourcesCount; index++)
+             {
+                 if (ReadsActiveLanes(op.GetSource(index)))
++                {
++                    return true;
++                }
++            }
++
++            return false;
++        }
++
++        private static bool ReadsWritableMemory(IAstNode source)
++        {
++            if (source is not AstOperation op)
++            {
++                return false;
++            }
++
++            switch (op.Inst & Instruction.Mask)
++            {
++                case Instruction.ImageLoad:
++                    return true;
++                case Instruction.Load:
++                    if (op.StorageKind is not (StorageKind.ConstantBuffer or
++                        StorageKind.Input or
++                        StorageKind.InputPerPatch or
++                        StorageKind.None))
++                    {
++                        return true;
++                    }
++
++                    break;
++            }
++
++            for (int index = 0; index < op.SourcesCount; index++)
++            {
++                if (ReadsWritableMemory(op.GetSource(index)))
+                 {
+                     return true;
+                 }

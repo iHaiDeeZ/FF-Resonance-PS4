@@ -1,0 +1,35 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Scene change detection, pass 2: the 9 regions' divergences -> the scene change flag.
+// Adapted from the AMD FidelityFX SDK (FSR 3.1 optical flow, ffx_opticalflow_compute_scd_divergence), through
+// github.com/Swordpdf/ps5-fgng shaders/fsr3/of_scd_finalize.comp. SPDX-License-Identifier: MIT (Copyright (C) 2026
+// Advanced Micro Devices, Inc.; the licence: ../LICENSE-FidelityFX.txt).
+// FF Resonance changes: our binding and push constant layout (fg_common.glsl); a cut counter for the host's log.
+//   a.x  flags (8: a cut the host knows of, 16: first frame); f.x  threshold (AMD's 0.48 on these histograms)
+//   binding 9  scene change state
+layout(local_size_x = 16, local_size_y = 1, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(std430, set = 0, binding = 9) buffer ScdState FG_SCD_BLOCK scd;
+
+void main()
+{
+    if (gl_LocalInvocationID.x != 0u)
+        return;
+
+    float sum = 0.0;
+    for (int i = 0; i < 9; ++i)
+        sum += scd.div[i];
+    float avgDiv = sum / 9.0;
+
+    bool extCut = (uint(pc.a.x) & 8u) != 0u;
+    bool first = (uint(pc.a.x) & 16u) != 0u;
+    bool sc = first || extCut || (avgDiv > pc.f.x);
+
+    scd.last_val = avgDiv;
+    scd.history = (scd.history << 1u) | (sc ? 1u : 0u);
+    scd.flags = sc ? 1u : 0u;
+    if (sc && !first)
+        scd.cuts += 1u;
+}

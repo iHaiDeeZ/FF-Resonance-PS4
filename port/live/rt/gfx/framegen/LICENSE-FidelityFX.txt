@@ -1,0 +1,36 @@
+Licence of the optical flow shaders in this directory (shaders/of_*.comp)
+==========================================================================
+
+shaders/of_luma.comp, of_down.comp, of_search.comp, of_scale.comp, of_filter.comp, of_scd.comp and of_scd_fin.comp
+are ports of AMD FidelityFX optical flow passes (FSR 3.1 frame generation, from the AMD FidelityFX SDK,
+GPUOpen-LibrariesAndSDKs/FidelityFX-SDK commit 7539ae8b6568ad29ed78a753404351daf3b5cca7,
+Kits/FidelityFX/framegeneration/fsr3/include/gpu/opticalflow), taken through the GLSL compute versions in
+github.com/Swordpdf/ps5-fgng shaders/fsr3/ (files marked "SPDX-License-Identifier: MIT" there; that repository's own
+code is GPL-3.0-or-later and none of it is used here). Each file keeps its origin in its header. The licence:
+
+Copyright (C) 2026 Advanced Micro Devices, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+The other files here (framegen.c, framegen.h, shaders/fg_*.comp, shaders/fg_common.glsl) are this project's own
+code. They follow the structure of FSR 3.1 frame interpolation as AMD documents it (a game motion vector field and an
+optical flow vector field scattered to the interpolated time with priority atomics, a per-pixel choice between them,
+disocclusion handling, scene change detection). Two small pieces are shared with files of ps5-fgng that are marked MIT
+there: luma_at and luma_px in shaders/fg_common.glsl are those of its shaders/fsr3/fsr3_block.glsl, and the 2x2 splat
+loop of shaders/fg_scatter.comp and shaders/fg_of_scatter.comp has the form of its shaders/fsr3/fi_of_scatter.comp.

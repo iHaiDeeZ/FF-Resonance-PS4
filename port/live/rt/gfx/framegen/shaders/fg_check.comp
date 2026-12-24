@@ -1,0 +1,74 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Frame generation: the check of the game's motion vectors, per object (FF Resonance's own code). fg_prep summed per
+// 8x8 tile of motion texels how the vectors fare against A's motion and the pictures; here each tile with moving
+// texels takes the sums of the tiles in the 9x9 around it (72x72 texels) whose mean vector is about its own (the same
+// object, mostly: a character fits),
+// and when the object fails, its moving texels become "refused" (w 0.25: a still surface for the interpolation,
+// optical flow takes it; xy kept for the next frame's check). It fails when
+//   - of its texels whose surface was inside the view in A, under 30% find a moving surface with about the same
+//     vector there (a real motion finds the object itself in A; a wrong one mostly finds the background), or
+//   - its vectors explain the pictures worse than no motion at all (1.1 times the error, plus 0.005: a vector smaller
+//     than the object finds the object itself in A, so only the pictures tell; FF Resonance's walking cutscene
+//     characters: 25 pixels a frame by the game, none in the pictures).
+// Texels whose vectors point out of the view are left to the pictures; tiles with under 16 such texels are kept.
+//   a.xy  motion size; a.zw  tiles (x, y)
+//   binding 6  the motion (RGBA16F, read and written); binding 10  counters: [16] moving texels checked, [17] refused
+//   (the scene change state's buffer); binding 11  the tiles' sums
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 6, rgba16f) uniform image2D motion;
+layout(std430, set = 0, binding = 10) buffer Counters { uint n[]; } counters;
+layout(std430, set = 0, binding = 11) readonly buffer Tiles { uint t[]; } tiles;
+
+const int R = 4, NT = (2 * R + 1) * (2 * R + 1);
+shared uint s_t[NT][7];
+shared bool s_wrong;
+
+void main()
+{
+    ivec2 tile = ivec2(gl_WorkGroupID.xy);
+    uint li = gl_LocalInvocationIndex;
+    uint own = (uint(tile.y) * uint(pc.a.z) + uint(tile.x)) * 8u;
+    if (tiles.t[own] == 0u)
+        return; // (the whole group: nothing moves in this tile)
+    for (uint j = li; j < uint(NT); j += 64u)
+    {
+        ivec2 nt = tile + ivec2(int(j % uint(2 * R + 1)) - R, int(j / uint(2 * R + 1)) - R);
+        bool in_grid = all(greaterThanEqual(nt, ivec2(0))) && all(lessThan(nt, pc.a.zw));
+        uint i = (uint(nt.y) * uint(pc.a.z) + uint(nt.x)) * 8u;
+        for (int k = 0; k < 7; ++k)
+            s_t[j][k] = in_grid ? tiles.t[i + uint(k)] : 0u;
+    }
+    barrier();
+    if (li == 0u)
+    {
+        const int C = NT / 2;
+        vec2 v0 = vec2(int(s_t[C][5]), int(s_t[C][6])) / (16.0 * float(s_t[C][0]));
+        float n = 0.0, nin = 0.0, nc = 0.0, ev = 0.0, e0 = 0.0;
+        for (int k = 0; k < NT; ++k)
+        {
+            float m = float(s_t[k][0]);
+            if (m == 0.0)
+                continue;
+            vec2 v = vec2(int(s_t[k][5]), int(s_t[k][6])) / (16.0 * m);
+            if (length(v - v0) > max(2.0, 0.25 * max(length(v), length(v0))))
+                continue;
+            n += m, nin += float(s_t[k][1]), nc += float(s_t[k][2]), ev += float(s_t[k][3]), e0 += float(s_t[k][4]);
+        }
+        bool wrong = (nin >= 16.0 && nc < 0.3 * nin) || (n >= 16.0 && ev > e0 * 1.1 + 5.0 * n);
+        s_wrong = wrong;
+        atomicAdd(counters.n[16], s_t[C][0]);
+        if (wrong)
+            atomicAdd(counters.n[17], s_t[C][0]);
+    }
+    barrier();
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (!s_wrong || o.x >= pc.a.x || o.y >= pc.a.y)
+        return;
+    vec4 m = imageLoad(motion, o);
+    if (m.w > 0.5)
+        imageStore(motion, o, vec4(m.xyz, 0.25));
+}

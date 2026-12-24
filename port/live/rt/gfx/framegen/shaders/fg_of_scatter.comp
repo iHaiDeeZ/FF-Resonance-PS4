@@ -1,0 +1,37 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Frame generation: the optical flow vector field at the generated frame's time (FF Resonance's own code, after the
+// structure of FSR 3.1's optical flow vector field): each block of the finest flow level is carried to where it is at
+// time t and splatted over the 2x2 blocks around that point, as fg_scatter.comp does for the game's vectors, with the
+// motion's length as the priority (larger motion first: in a game, mostly the nearer surface).
+//   a.xy  block grid; f.x  1 - t
+//   binding 0  the filtered flow (RG16F, B -> A in pixels of the flow's finest level); bindings 9, 10  the field
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D flowTex;
+layout(std430, set = 0, binding = 9) buffer FieldX { uint k[]; } fx;
+layout(std430, set = 0, binding = 10) buffer FieldY { uint k[]; } fy;
+
+void main()
+{
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (o.x >= pc.a.x || o.y >= pc.a.y)
+        return;
+    vec2 v = texelFetch(flowTex, o, 0).xy;
+    vec2 pos = vec2(o) + 0.5 + pc.f.x * v / 8.0;
+    uint prio = 1u + uint(clamp(length(v) * 16.0, 0.0, 65534.0));
+    uint kx = (prio << 16u) | (packHalf2x16(vec2(v.x, 0.0)) & 0xffffu);
+    uint ky = (prio << 16u) | (packHalf2x16(vec2(v.y, 0.0)) & 0xffffu);
+    ivec2 base = ivec2(floor(pos - 0.5));
+    for (int j = 0; j < 4; ++j)
+    {
+        ivec2 q = base + ivec2(j & 1, j >> 1);
+        if (q.x < 0 || q.y < 0 || q.x >= pc.a.x || q.y >= pc.a.y)
+            continue;
+        uint i = uint(q.y) * uint(pc.a.x) + uint(q.x);
+        atomicMax(fx.k[i], kx);
+        atomicMax(fy.k[i], ky);
+    }
+}

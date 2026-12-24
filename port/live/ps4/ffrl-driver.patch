@@ -1,0 +1,356 @@
+diff --git a/src/amd/common/ac_ps4_drm.c b/src/amd/common/ac_ps4_drm.c
+index bad9a36..c288e3c 100644
+--- a/src/amd/common/ac_ps4_drm.c
++++ b/src/amd/common/ac_ps4_drm.c
+@@ -79,6 +79,7 @@ int sceKernelVirtualQuery(const void *addr, int flags, struct ps4_vq_info *info,
+ #define PS4_VA_SIZE 0x0400000000ull /* 16 GiB */
+ #define PS4_VA32_SIZE 0x0100000000ull
+ #define PS4_VA_HINT 0x4000000000ull /* search from 256 GiB */
++#define PS4_VA32_USUAL 0x8600000000ull
+ #define PS4_GPU_VA_LIMIT 0x10000000000ull
+ 
+ /* The tiling tables and the rest the queries answer: ac_ps4_info.h (shared with the PC build
+@@ -1242,10 +1243,20 @@ ac_drm_device_initialize(int fd, bool is_virtio, uint32_t *major_version, uint32
+ 
+    if (!ps4_load_gnm(dev))
+       goto fail;
++   /* FFRL: the upper half of a 32-bit address is in every shader and in the shader cache's keys: the place
++    * the window has had on every console run so far, if it is free (a hint, never MAP_FIXED). Anywhere else
++    * everything cached, on the disk and in the package, would be compiled again. */
++   void *want = (void *)(uintptr_t)PS4_VA32_USUAL;
++   if (sceKernelReserveVirtualRange(&want, PS4_VA32_SIZE, 0, 0x200000))
++      want = NULL;
++   if (want && want != (void *)(uintptr_t)PS4_VA32_USUAL) {
++      sceKernelMunmap(want, PS4_VA32_SIZE);
++      want = NULL;
++   }
+    dev->va_start = ps4_reserve_window(PS4_VA_SIZE, 0x200000);
+    /* The kernel rejects a 4 GiB alignment (EINVAL): reserve twice the size and use the 4 GiB
+     * aligned half inside it (the rest stays reserved, unused). */
+-   const uint64_t va32_range = ps4_reserve_window(PS4_VA32_SIZE * 2, 0x200000);
++   const uint64_t va32_range = want ? PS4_VA32_USUAL : ps4_reserve_window(PS4_VA32_SIZE * 2, 0x200000);
+    dev->va32_start = va32_range ? align64(va32_range, PS4_VA32_SIZE) : 0;
+    if (!dev->va_start || !dev->va32_start)
+       goto fail;
+@@ -1355,6 +1366,9 @@ ps4_bo(ac_drm_device *dev, uint32_t handle)
+    return handle && handle < num ? __atomic_load_n(&bos[handle], __ATOMIC_ACQUIRE) : NULL;
+ }
+ 
++/* The app's: frees memory it holds back for the driver, 1 if it had any (weak: absent in other apps). */
++extern int ac_ps4_app_give(void) __attribute__((weak));
++
+ int
+ ac_drm_bo_alloc(ac_drm_device *dev, struct amdgpu_bo_alloc_request *req, ac_drm_bo *out)
+ {
+@@ -1384,10 +1398,15 @@ ac_drm_bo_alloc(ac_drm_device *dev, struct amdgpu_bo_alloc_request *req, ac_drm_
+       ps4_wait_seq(dev, dev->last_seq, INT64_MAX);
+       for (uint64_t keep = PS4_QUARANTINE_BYTES / 2; r; keep /= 2) {
+          simple_mtx_lock(&dev->lock);
++         const unsigned waiting = dev->num_deferred;
+          ps4_run_deferred_ex(dev, keep);
++         const bool released = dev->num_deferred != waiting;
+          simple_mtx_unlock(&dev->lock);
+-         r = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), bo->size + PS4_TAIL,
+-                                           align, type, &bo->phys);
++         /* Asked again only when this step gave something back: with an empty quarantine the 27
++          * steps down to 0 were 27 more refusals, 31 ms a request (FF Resonance 01.17, 185 times). */
++         if (released)
++            r = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(),
++                                              bo->size + PS4_TAIL, align, type, &bo->phys);
+          if (!keep)
+             break;
+       }
+@@ -1396,9 +1415,22 @@ ac_drm_bo_alloc(ac_drm_device *dev, struct amdgpu_bo_alloc_request *req, ac_drm_
+          ps4_log("radv/ps4: %llu bytes did not fit: quarantine released (%s)\n",
+                  (unsigned long long)bo->size, r ? "still no memory" : "fits now");
+    }
++   if (r && ac_ps4_app_give && ac_ps4_app_give()) {
++      /* An object of the driver's own (its caller cannot go on without): the app freed a reserve for it, which is in the
++       * quarantine now. */
++      ps4_wait_seq(dev, dev->last_seq, INT64_MAX);
++      simple_mtx_lock(&dev->lock);
++      ps4_run_deferred_ex(dev, 0);
++      simple_mtx_unlock(&dev->lock);
++      r = sceKernelAllocateDirectMemory(0, sceKernelGetDirectMemorySize(), bo->size + PS4_TAIL,
++                                        align, type, &bo->phys);
++   }
+    if (r) {
+-      ps4_log("radv/ps4: allocating %llu bytes of direct memory failed (%#x)\n",
+-              (unsigned long long)bo->size, r);
++      static unsigned refused; /* (a line is a file write, an app may ask every frame) */
++      const unsigned n = __atomic_add_fetch(&refused, 1, __ATOMIC_RELAXED);
++      if (n <= 16 || !(n & (n - 1)))
++         ps4_log("radv/ps4: allocating %llu bytes of direct memory failed (%#x), %u so far\n",
++                 (unsigned long long)bo->size, r, n);
+       free(bo);
+       return -ENOMEM;
+    }
+@@ -3661,3 +3693,28 @@ ac_ps4_get_stats(uint64_t *submitted, uint64_t *completed, uint64_t *bo_bytes, u
+    *bo_bytes = dev ? dev->bo_bytes : 0;
+    *bo_count = dev ? dev->bo_count : 0;
+ }
++
++/* Gives back the freed buffers the GPU is done with now instead of at the next refused allocation:
++ * the app's own direct memory (a guest page fault) cannot make the driver do it (FF Resonance).
++ * Returns the bytes released; *waiting: those still quarantined. */
++uint64_t ac_ps4_release_quarantine(uint64_t *waiting);
++uint64_t
++ac_ps4_release_quarantine(uint64_t *waiting)
++{
++   ac_drm_device *dev = ps4_last_device;
++   uint64_t before = 0, after = 0;
++   if (dev) {
++      simple_mtx_lock(&dev->lock);
++      for (unsigned i = 0; i < dev->num_deferred; i++)
++         if (dev->deferred[i].op == 'F' && dev->deferred[i].bo)
++            before += dev->deferred[i].bo->size + PS4_TAIL;
++      ps4_run_deferred_ex(dev, 0);
++      for (unsigned i = 0; i < dev->num_deferred; i++)
++         if (dev->deferred[i].op == 'F' && dev->deferred[i].bo)
++            after += dev->deferred[i].bo->size + PS4_TAIL;
++      simple_mtx_unlock(&dev->lock);
++   }
++   if (waiting)
++      *waiting = after;
++   return before - after;
++}
+diff --git a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c
+index de7a983..c39a0e8 100644
+--- a/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c
++++ b/src/amd/vulkan/winsys/amdgpu/radv_amdgpu_bo.c
+@@ -706,12 +706,17 @@ radv_amdgpu_winsys_bo_create(struct radeon_winsys *_ws, uint64_t size, unsigned
+ 
+    r = ac_drm_bo_alloc(ws->dev, &request, &buf_handle);
+    if (r) {
+-      fprintf(stderr, "radv/amdgpu: Failed to allocate a buffer:\n");
+-      fprintf(stderr, "radv/amdgpu:    size      : %" PRIu64 " bytes\n", size);
+-      fprintf(stderr, "radv/amdgpu:    alignment : %u bytes\n", alignment);
+-      fprintf(stderr, "radv/amdgpu:    domains   : %u\n", initial_domain);
++      /* (the PS4 kernel layer has logged it, thinned out: four lines and a trace a refusal were file writes) */
++      static unsigned refused;
++      const unsigned n = p_atomic_inc_return(&refused);
++      const bool say = n <= 4 || !(n & (n - 1));
++      if (say)
++         fprintf(stderr, "radv/amdgpu: Failed to allocate a buffer: %" PRIu64 " bytes, alignment %u, domains %u (%u so far)\n",
++                 size, alignment, initial_domain, n);
+       result = VK_ERROR_OUT_OF_DEVICE_MEMORY;
+-      PS4_FAIL(error_bo_alloc);
++      if (say)
++         PS4_FAIL(error_bo_alloc);
++      goto error_bo_alloc;
+    }
+ 
+    uint32_t kms_handle = 0;
+diff --git a/src/util/disk_cache.c b/src/util/disk_cache.c
+index 6c26acc..c293619 100644
+--- a/src/util/disk_cache.c
++++ b/src/util/disk_cache.c
+@@ -603,6 +603,19 @@ disk_cache_put_nocopy(struct disk_cache *cache, const cache_key key,
+    }
+ }
+ 
++#ifdef __PS4__
++/* FFRL: how the lookups went, for the game's own log: found in the package's read-only cache, found in
++ * all, not found */
++static uint32_t ps4_hits, ps4_misses, ps4_packaged;
++void
++disk_cache_ps4_stats(uint32_t *packaged, uint32_t *found, uint32_t *missed)
++{
++   *packaged = p_atomic_read(&ps4_packaged);
++   *found = p_atomic_read(&ps4_hits);
++   *missed = p_atomic_read(&ps4_misses);
++}
++#endif
++
+ void *
+ disk_cache_get(struct disk_cache *cache, const cache_key key, size_t *size)
+ {
+@@ -614,6 +627,9 @@ disk_cache_get(struct disk_cache *cache, const cache_key key, size_t *size)
+    if (cache->foz_ro_cache)
+       buf = disk_cache_load_item_foz(cache->foz_ro_cache, key, size);
+ 
++#ifdef __PS4__
++   const bool packaged = buf != NULL;
++#endif
+    if (!buf) {
+       if (cache->blob_get_cb) {
+          buf = blob_get_compressed(cache, key, size);
+@@ -639,11 +655,13 @@ disk_cache_get(struct disk_cache *cache, const cache_key key, size_t *size)
+    /* PS4 (SSBU port): how the cache does, in the log (the process is never ended normally, so
+     * MESA_SHADER_CACHE_SHOW_STATS's line at exit never comes): the first lookups, then every 500 */
+    {
+-      static uint32_t ps4_hits, ps4_misses;
++      if (packaged)
++         p_atomic_inc(&ps4_packaged);
+       const uint32_t h = buf ? p_atomic_inc_return(&ps4_hits) : p_atomic_read(&ps4_hits);
+       const uint32_t m = buf ? p_atomic_read(&ps4_misses) : p_atomic_inc_return(&ps4_misses);
+       if (h + m <= 8 || (h + m) % 500 == 0)
+-         fprintf(stderr, "mesa: shader cache: %u found, %u not (%s)\n", h, m, cache->path ? cache->path : "?");
++         fprintf(stderr, "mesa: shader cache: %u found (%u of them in the package), %u not (%s)\n", h,
++                 p_atomic_read(&ps4_packaged), m, cache->path ? cache->path : "?");
+    }
+ #endif
+ 
+diff --git a/src/util/disk_cache.h b/src/util/disk_cache.h
+index 1f3353a..ecedc24 100644
+--- a/src/util/disk_cache.h
++++ b/src/util/disk_cache.h
+@@ -231,6 +231,11 @@ disk_cache_put_nocopy(struct disk_cache *cache, const cache_key key,
+  * filesystem error, etc.). The returned data is malloc'ed so the
+  * caller should call free() it when finished.
+  */
++#ifdef __PS4__
++void
++disk_cache_ps4_stats(uint32_t *packaged, uint32_t *found, uint32_t *missed);
++#endif
++
+ void *
+ disk_cache_get(struct disk_cache *cache, const cache_key key, size_t *size);
+ 
+diff --git a/src/util/disk_cache_os.c b/src/util/disk_cache_os.c
+index 6ea537a..0f1ca94 100644
+--- a/src/util/disk_cache_os.c
++++ b/src/util/disk_cache_os.c
+@@ -1113,6 +1113,9 @@ disk_cache_mmap_cache_index(void *mem_ctx, struct disk_cache *cache)
+     * here, and the single-file cache, RADV's, never reads it. */
+    {
+       const size_t size = sizeof(*cache->size) + CACHE_INDEX_MAX_KEYS * CACHE_KEY_SIZE;
++      /* (FFRL: nor does the read-only one beside another cache, disk_cache_create) */
++      if (cache->type == DISK_CACHE_SINGLE_FILE && !debug_get_bool_option("MESA_DISK_CACHE_SINGLE_FILE", false))
++         return true;
+       cache->index_mmap = calloc(1, size);
+       if (!cache->index_mmap)
+          return false;
+diff --git a/src/util/fossilize_db.c b/src/util/fossilize_db.c
+index 0072273..c84dcbe 100644
+--- a/src/util/fossilize_db.c
++++ b/src/util/fossilize_db.c
+@@ -102,6 +102,11 @@ create_foz_db_filenames(const char *cache_path,
+                         char **filename,
+                         char **idx_filename)
+ {
++   if (name[0] == '/') { /* FFRL: a db of the package, by its full path */
++      cache_path = "";
++      name++;
++   }
++
+    if (asprintf(filename, "%s/%s.foz", cache_path, name) == -1)
+       return false;
+ 
+@@ -288,6 +293,28 @@ fail:
+    return false;
+ }
+ 
++/* FFRL: a read-only db of up to 8 MiB is read whole, in one pass: its entries are wanted all at once at the
++ * start, and one read of a file is far cheaper on the console's disk than a seek and two reads for each. */
++#define FOZ_MEM_MAX (8u << 20)
++static void
++load_foz_db_mem(struct foz_db *foz_db, uint8_t file_idx)
++{
++   FILE *f = foz_db->file[file_idx];
++   long len = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
++   if (len <= 0 || len > FOZ_MEM_MAX)
++      return;
++   uint8_t *m = malloc(len);
++   if (!m)
++      return;
++   rewind(f);
++   if (fread(m, 1, len, f) != (size_t)len) {
++      free(m);
++      return;
++   }
++   foz_db->mem[file_idx] = m;
++   foz_db->mem_size[file_idx] = len;
++}
++
+ static void
+ load_foz_dbs_ro(struct foz_db *foz_db, const char *foz_dbs_ro)
+ {
+@@ -331,6 +358,7 @@ load_foz_dbs_ro(struct foz_db *foz_db, const char *foz_dbs_ro)
+       }
+ 
+       fclose(db_idx);
++      load_foz_db_mem(foz_db, file_idx);
+       file_idx++;
+ 
+       if (file_idx >= FOZ_MAX_DBS)
+@@ -575,6 +603,7 @@ foz_destroy(struct foz_db *foz_db)
+    for (unsigned i = 0; i < FOZ_MAX_DBS; i++) {
+       if (foz_db->file[i])
+          fclose(foz_db->file[i]);
++      free(foz_db->mem[i]);
+    }
+ 
+    if (foz_db->mem_ctx) {
+@@ -587,6 +616,16 @@ foz_destroy(struct foz_db *foz_db)
+    memset(foz_db, 0, sizeof(*foz_db));
+ }
+ 
++/* FFRL: the entry an index names is the one at that place of its db: the name stands in front of the entry
++ * (an index of another build of the file would otherwise hand out whole, valid entries of other pipelines). */
++static bool
++foz_name_is(const char *name, const uint8_t *key)
++{
++   char hex[SHA1_DIGEST_STRING_LENGTH];
++   _mesa_sha1_format(hex, key);
++   return !memcmp(name, hex, FOSSILIZE_BLOB_HASH_LENGTH);
++}
++
+ /* Here we lookup a cache entry in the index hash table. If an entry is found
+  * we use the retrieved offset to read the cache entry from disk.
+  */
+@@ -615,7 +654,31 @@ foz_read_entry(struct foz_db *foz_db, const uint8_t *cache_key_160bit,
+    }
+ 
+    uint8_t file_idx = entry->file_idx;
+-   if (fseek(foz_db->file[file_idx], entry->offset, SEEK_SET) < 0)
++   if (foz_db->mem[file_idx]) { /* (never changes once loaded: no lock needed) */
++      simple_mtx_unlock(&foz_db->mtx);
++      const uint8_t *m = foz_db->mem[file_idx];
++      const uint64_t left = foz_db->mem_size[file_idx];
++      struct foz_payload_header h;
++      if (memcmp(cache_key_160bit, entry->key, FOSSILIZE_BLOB_HASH_LENGTH / 2) || left < sizeof(h) ||
++          entry->offset > left - sizeof(h) || entry->offset < FOSSILIZE_BLOB_HASH_LENGTH ||
++          !foz_name_is((const char *)m + entry->offset - FOSSILIZE_BLOB_HASH_LENGTH, cache_key_160bit))
++         return NULL;
++      memcpy(&h, m + entry->offset, sizeof(h));
++      if (h.payload_size > left - sizeof(h) - entry->offset ||
++          (h.crc != 0 && util_hash_crc32(m + entry->offset + sizeof(h), h.payload_size) != h.crc))
++         return NULL;
++      data = malloc(h.payload_size);
++      if (!data)
++         return NULL;
++      memcpy(data, m + entry->offset + sizeof(h), h.payload_size);
++      if (size)
++         *size = h.payload_size;
++      return data;
++   }
++
++   char name[FOSSILIZE_BLOB_HASH_LENGTH];
++   if (entry->offset < sizeof(name) || fseek(foz_db->file[file_idx], entry->offset - sizeof(name), SEEK_SET) < 0 ||
++       fread(name, 1, sizeof(name), foz_db->file[file_idx]) != sizeof(name) || !foz_name_is(name, cache_key_160bit))
+       goto fail;
+ 
+    uint32_t header_size = sizeof(struct foz_payload_header);
+@@ -633,6 +696,8 @@ foz_read_entry(struct foz_db *foz_db, const uint8_t *cache_key_160bit,
+ 
+    uint32_t data_sz = entry->header.payload_size;
+    data = malloc(data_sz);
++   if (!data)
++      goto fail;
+    if (fread(data, 1, data_sz, foz_db->file[file_idx]) != data_sz)
+       goto fail;
+ 
+diff --git a/src/util/fossilize_db.h b/src/util/fossilize_db.h
+index 4a35f35..372b2d3 100644
+--- a/src/util/fossilize_db.h
++++ b/src/util/fossilize_db.h
+@@ -94,6 +94,8 @@ struct foz_db {
+    bool alive;
+    const char *cache_path;
+    struct foz_dbs_list_updater updater;
++   uint8_t *mem[FOZ_MAX_DBS];        /* FFRL: a small read-only db whole, or NULL: read from its file */
++   uint64_t mem_size[FOZ_MAX_DBS];
+ };
+ 
+ bool

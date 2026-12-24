@@ -1,0 +1,98 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Optical flow pass 4: carries a level's flow to the next finer level: each finer block tries the 4 nearest coarse
+// vectors on its 4x4 coarse luma patch and keeps the best, doubled.
+// Adapted from the AMD FidelityFX SDK (FSR 3.1 optical flow v5, ffx_opticalflow_scale_optical_flow_advanced_v5),
+// through github.com/Swordpdf/ps5-fgng shaders/fsr3/of_scale.comp. SPDX-License-Identifier: MIT (Copyright (C) 2026
+// Advanced Micro Devices, Inc.; the licence: ../LICENSE-FidelityFX.txt).
+// FF Resonance changes: our binding and push constant layout (fg_common.glsl).
+//   a.xy  block grid of the finer level
+//   binding 0  luma of the newer frame at the coarse level; 1  luma of the older frame at the coarse level;
+//   2  the coarse level's flow; binding 6  the prediction for the finer level (RG16F); binding 9  scene change state
+// Workgroup: 4x4x4 = 64 threads, 1 KiB of shared memory.
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D coarseLumaFirst;
+layout(set = 0, binding = 1) uniform sampler2D coarseLumaSecond;
+layout(set = 0, binding = 2) uniform sampler2D coarseFlow;
+layout(set = 0, binding = 6) uniform writeonly image2D finePredFlow;
+layout(std430, set = 0, binding = 9) readonly buffer ScdState FG_SCD_BLOCK scd;
+
+shared ivec2 nearestVectors[4][4][4];
+shared uint localRegion[4][4][4];
+shared uint sads[4][4][4];
+
+uint load_packed(sampler2D s, ivec2 pos, ivec2 hi)
+{
+    int y = clamp(pos.y, 0, hi.y);
+    uint l0 = luma_at(s, ivec2(clamp(pos.x + 0, 0, hi.x), y));
+    uint l1 = luma_at(s, ivec2(clamp(pos.x + 1, 0, hi.x), y));
+    uint l2 = luma_at(s, ivec2(clamp(pos.x + 2, 0, hi.x), y));
+    uint l3 = luma_at(s, ivec2(clamp(pos.x + 3, 0, hi.x), y));
+    return l0 | (l1 << 8u) | (l2 << 16u) | (l3 << 24u);
+}
+
+uint sad4(uint a, uint b)
+{
+    return uint(abs(int((a >>  0u) & 0xffu) - int((b >>  0u) & 0xffu)) +
+                abs(int((a >>  8u) & 0xffu) - int((b >>  8u) & 0xffu)) +
+                abs(int((a >> 16u) & 0xffu) - int((b >> 16u) & 0xffu)) +
+                abs(int((a >> 24u) & 0xffu) - int((b >> 24u) & 0xffu)));
+}
+
+void main()
+{
+    ivec3 gid = ivec3(gl_GlobalInvocationID);
+    ivec3 lid = ivec3(gl_LocalInvocationID);
+
+    // Uniform early-out on scene change
+    if ((scd.flags & 1u) != 0u)
+    {
+        if (lid.z == 0 && gid.x < pc.a.x && gid.y < pc.a.y)
+            imageStore(finePredFlow, gid.xy, vec4(0.0));
+        return;
+    }
+
+    ivec2 lumaHi = textureSize(coarseLumaFirst, 0) - 1;
+    ivec2 flowHi = textureSize(coarseFlow, 0) - 1;
+
+    int xOffset = (lid.z & 1) - 1 + (gid.x & 1);
+    int yOffset = (lid.z >> 1) - 1 + (gid.y & 1);
+    ivec2 srcOFPos = clamp(ivec2((gid.x >> 1) + xOffset, (gid.y >> 1) + yOffset), ivec2(0), flowHi);
+
+    ivec2 nearestVector = ivec2(round(texelFetch(coarseFlow, srcOFPos, 0).xy));
+    nearestVectors[lid.z][lid.y][lid.x] = nearestVector * 2;
+
+    // Each z-slice loads one row of the 4x4 coarse luma patch
+    ivec2 lumaPosFirst = ivec2(gid.x * 4, gid.y * 4 + lid.z);
+    localRegion[lid.z][lid.y][lid.x] = load_packed(coarseLumaFirst, lumaPosFirst, lumaHi);
+    barrier();
+
+    uint sad = 0u;
+    for (int n = 0; n < 4; ++n)
+    {
+        ivec2 lumaPosSecond = ivec2(gid.x * 4, gid.y * 4 + n) + nearestVector;
+        uint secondPixel = load_packed(coarseLumaSecond, lumaPosSecond, lumaHi);
+        sad += sad4(localRegion[n][lid.y][lid.x], secondPixel);
+    }
+    sads[lid.z][lid.y][lid.x] = sad;
+    barrier();
+
+    if (lid.z == 0 && gid.x < pc.a.x && gid.y < pc.a.y)
+    {
+        uint bestSad = 0xffffffffu;
+        int bestId = 0;
+        for (int n = 0; n < 4; ++n)
+        {
+            if (sads[n][lid.y][lid.x] < bestSad)
+            {
+                bestSad = sads[n][lid.y][lid.x];
+                bestId = n;
+            }
+        }
+        vec2 outputVector = vec2(nearestVectors[bestId][lid.y][lid.x]);
+        imageStore(finePredFlow, gid.xy, vec4(outputVector, 0.0, 0.0));
+    }
+}

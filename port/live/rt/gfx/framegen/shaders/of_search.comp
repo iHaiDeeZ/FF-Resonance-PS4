@@ -1,0 +1,191 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Optical flow pass 3: coarse-to-fine 8x8 block SAD search (one block per 64-thread workgroup, +-4 around the
+// prediction of the coarser level = 64 candidates), with the zero-motion fallback and parabolic sub-pixel refinement
+// at the finest level.
+// Adapted from the AMD FidelityFX SDK (FSR 3.1 optical flow v5, ffx_opticalflow_compute_optical_flow_advanced_v5),
+// through github.com/Swordpdf/ps5-fgng shaders/fsr3/of_search.comp (msad4-free form: shared-memory SADs and
+// reductions, no subgroup operations). SPDX-License-Identifier: MIT (Copyright (C) 2026 Advanced Micro Devices, Inc.;
+// the licence: ../LICENSE-FidelityFX.txt).
+// FF Resonance changes: our binding and push constant layout (fg_common.glsl); the prediction image is always bound
+// (a 1x1 dummy at the coarsest level); a barrier after each shared-memory reduction is read (lavapipe runs a
+// workgroup in several pieces: without it the next reduction could overwrite the result before every thread read it).
+//   a.xy  block grid of this level; a.z  level (0 = finest); a.w  number of levels
+//   binding 0  luma of the newer frame (B) at this level; 1  luma of the older frame (A); 2  the prediction (RG16F,
+//   this level's block grid, in this level's pixels); binding 6  the flow (RG16F, B -> A in this level's pixels);
+//   binding 9  scene change state
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D lumaFirst;
+layout(set = 0, binding = 1) uniform sampler2D lumaSecond;
+layout(set = 0, binding = 2) uniform sampler2D predFlow;
+layout(set = 0, binding = 6) uniform writeonly image2D outFlow;
+layout(std430, set = 0, binding = 9) readonly buffer ScdState FG_SCD_BLOCK scd;
+
+shared uint sBlock[64];
+shared uint sWin[256];
+shared uint sSad[64];
+shared uint sReduce[64];
+
+uint lds_min_64(uint tid, uint val)
+{
+    sReduce[tid] = val;
+    barrier();
+    if (tid < 32u) sReduce[tid] = min(sReduce[tid], sReduce[tid + 32u]);
+    barrier();
+    if (tid < 16u) sReduce[tid] = min(sReduce[tid], sReduce[tid + 16u]);
+    barrier();
+    if (tid < 8u)  sReduce[tid] = min(sReduce[tid], sReduce[tid + 8u]);
+    barrier();
+    if (tid < 4u)  sReduce[tid] = min(sReduce[tid], sReduce[tid + 4u]);
+    barrier();
+    if (tid < 2u)  sReduce[tid] = min(sReduce[tid], sReduce[tid + 2u]);
+    barrier();
+    if (tid < 1u)  sReduce[tid] = min(sReduce[tid], sReduce[tid + 1u]);
+    barrier();
+    uint r = sReduce[0];
+    barrier(); // FF Resonance: every thread has read it before the next reduction writes sReduce[0]
+    return r;
+}
+
+uint lds_sum_64(uint tid, uint val)
+{
+    sReduce[tid] = val;
+    barrier();
+    if (tid < 32u) sReduce[tid] += sReduce[tid + 32u];
+    barrier();
+    if (tid < 16u) sReduce[tid] += sReduce[tid + 16u];
+    barrier();
+    if (tid < 8u)  sReduce[tid] += sReduce[tid + 8u];
+    barrier();
+    if (tid < 4u)  sReduce[tid] += sReduce[tid + 4u];
+    barrier();
+    if (tid < 2u)  sReduce[tid] += sReduce[tid + 2u];
+    barrier();
+    if (tid < 1u)  sReduce[tid] += sReduce[tid + 1u];
+    barrier();
+    uint r = sReduce[0];
+    barrier();
+    return r;
+}
+
+void main()
+{
+    uint tid = gl_LocalInvocationID.x;
+    ivec2 ofPos = ivec2(gl_WorkGroupID.xy);
+    int level = pc.a.z;
+
+    // Uniform early-out on scene change
+    if ((scd.flags & 1u) != 0u)
+    {
+        if (tid == 0u && ofPos.x < pc.a.x && ofPos.y < pc.a.y)
+            imageStore(outFlow, ofPos, vec4(0.0));
+        return;
+    }
+
+    ivec2 lumaHi = textureSize(lumaFirst, 0) - 1;
+    ivec2 predHi = textureSize(predFlow, 0) - 1;
+    bool usePred = (level + 1) < pc.a.w;
+
+    ivec2 currentVector = ivec2(0);
+    if (usePred)
+    {
+        vec2 pv = texelFetch(predFlow, clamp(ofPos, ivec2(0), predHi), 0).xy;
+        currentVector = ivec2(round(pv));
+    }
+
+    int sx = int(tid & 7u);
+    int sy = int(tid >> 3u);
+    ivec2 blockOrigin = ofPos * 8;
+
+    // 1 fetch/thread: load 8x8 template block from lumaFirst
+    ivec2 firstCoord = clamp(blockOrigin + ivec2(sx, sy), ivec2(0), lumaHi);
+    uint firstPx = luma_at(lumaFirst, firstCoord);
+    sBlock[tid] = firstPx;
+
+    // 4 fetches/thread: load 16x16 search window around blockOrigin + currentVector - (4, 4)
+    ivec2 winOrigin = blockOrigin + currentVector - ivec2(4, 4);
+    for (int k = 0; k < 4; ++k)
+    {
+        uint idx = tid + uint(k) * 64u;
+        int wx = int(idx & 15u);
+        int wy = int(idx >> 4u);
+        sWin[idx] = luma_at(lumaSecond, clamp(winOrigin + ivec2(wx, wy), ivec2(0), lumaHi));
+    }
+    barrier();
+
+    // Each of the 64 threads evaluates one (dx, dy) in [-4..+3] x [-4..+3]
+    uint sad = 0u;
+    for (int r = 0; r < 8; ++r)
+    {
+        int bOff = r * 8;
+        int wOff = (sy + r) * 16 + sx;
+        sad += uint(abs(int(sBlock[bOff + 0]) - int(sWin[wOff + 0])) +
+                    abs(int(sBlock[bOff + 1]) - int(sWin[wOff + 1])) +
+                    abs(int(sBlock[bOff + 2]) - int(sWin[wOff + 2])) +
+                    abs(int(sBlock[bOff + 3]) - int(sWin[wOff + 3])) +
+                    abs(int(sBlock[bOff + 4]) - int(sWin[wOff + 4])) +
+                    abs(int(sBlock[bOff + 5]) - int(sWin[wOff + 5])) +
+                    abs(int(sBlock[bOff + 6]) - int(sWin[wOff + 6])) +
+                    abs(int(sBlock[bOff + 7]) - int(sWin[wOff + 7])));
+    }
+    sSad[tid] = sad;
+
+    int dx = sx - 4;
+    int dy = sy - 4;
+    // Tie-break by smallest Manhattan distance from 0 (as FFX_OPTICALFLOW_FIX_TOP_LEFT_BIAS)
+    uint dist = uint(abs(dx) + abs(dy));
+    uint key = (min(sad, 65535u) << 16u) | (dist << 8u) | (uint(sy) << 3u) | uint(sx);
+    uint minKey = lds_min_64(tid, key);
+
+    // Local zero-motion fallback at the finest level (FFX_LOCAL_SEARCH_FALLBACK == 1)
+    uint zeroSadSum = 0xffffffffu;
+    if (level == 0)
+    {
+        uint zeroPx = luma_at(lumaSecond, firstCoord);
+        uint zeroDiff = uint(abs(int(firstPx) - int(zeroPx)));
+        zeroSadSum = lds_sum_64(tid, zeroDiff);
+    }
+
+    if (tid == 0u && ofPos.x < pc.a.x && ofPos.y < pc.a.y)
+    {
+        int bestX = int(minKey & 7u);
+        int bestY = int((minKey >> 3u) & 7u);
+        uint bestSad = minKey >> 16u;
+        vec2 outVec = vec2(currentVector + ivec2(bestX - 4, bestY - 4));
+
+        if (level == 0)
+        {
+            if (zeroSadSum <= bestSad + 16u)
+            {
+                outVec = vec2(0.0);
+            }
+            else
+            {
+                // Parabolic subpixel refinement from neighbour SADs already in LDS
+                float sadC = float(bestSad);
+                vec2 sub = vec2(0.0);
+                if (bestX > 0 && bestX < 7)
+                {
+                    float sadL = float(sSad[bestY * 8 + (bestX - 1)]);
+                    float sadR = float(sSad[bestY * 8 + (bestX + 1)]);
+                    float d = sadL - 2.0 * sadC + sadR;
+                    if (d > 1.0)
+                        sub.x = clamp(0.5 * (sadL - sadR) / d, -0.5, 0.5);
+                }
+                if (bestY > 0 && bestY < 7)
+                {
+                    float sadU = float(sSad[(bestY - 1) * 8 + bestX]);
+                    float sadD = float(sSad[(bestY + 1) * 8 + bestX]);
+                    float d = sadU - 2.0 * sadC + sadD;
+                    if (d > 1.0)
+                        sub.y = clamp(0.5 * (sadU - sadD) / d, -0.5, 0.5);
+                }
+                outVec += sub;
+            }
+        }
+        imageStore(outFlow, ofPos, vec4(outVec, 0.0, 0.0));
+    }
+}

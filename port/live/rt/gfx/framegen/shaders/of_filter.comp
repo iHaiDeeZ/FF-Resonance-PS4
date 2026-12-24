@@ -1,0 +1,52 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Optical flow pass 5: 3x3 vector median of the finest level's flow.
+// Adapted from the AMD FidelityFX SDK (FSR 3.1 optical flow v5, ffx_opticalflow_filter_optical_flow_v5), through
+// github.com/Swordpdf/ps5-fgng shaders/fsr3/of_filter.comp. SPDX-License-Identifier: MIT (Copyright (C) 2026 Advanced
+// Micro Devices, Inc.; the licence: ../LICENSE-FidelityFX.txt).
+// FF Resonance changes: our binding and push constant layout (fg_common.glsl).
+//   a.xy  block grid; binding 0  the flow; binding 6  the filtered flow (RG16F)
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D srcFlow;
+layout(set = 0, binding = 6) uniform writeonly image2D dstFlow;
+
+void main()
+{
+    ivec2 o = ivec2(gl_GlobalInvocationID.xy);
+    if (o.x >= pc.a.x || o.y >= pc.a.y)
+        return;
+
+    ivec2 hi = textureSize(srcFlow, 0) - 1;
+    vec2 tmpMV[9];
+    int idx = 0;
+    for (int xx = -1; xx <= 1; ++xx)
+    {
+        for (int yy = -1; yy <= 1; ++yy)
+        {
+            tmpMV[idx] = texelFetch(srcFlow, clamp(o + ivec2(xx, yy), ivec2(0), hi), 0).xy;
+            idx++;
+        }
+    }
+
+    float bestDist = 1e30;
+    int bestIdx = 4;
+    for (int i = 0; i < 9; ++i)
+    {
+        float dist = 0.0;
+        for (int j = 0; j < 9; ++j)
+        {
+            vec2 delta = tmpMV[i] - tmpMV[j];
+            dist += dot(delta, delta);
+        }
+        if (dist < bestDist)
+        {
+            bestDist = dist;
+            bestIdx = i;
+        }
+    }
+
+    imageStore(dstFlow, o, vec4(tmpMV[bestIdx], 0.0, 0.0));
+}

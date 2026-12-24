@@ -1,0 +1,351 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Frame generation: the generated frame (FF Resonance's own code, after the structure of FSR 3.1's interpolation:
+// candidate vectors from the game motion vector field and the optical flow vector field, each tried on both real
+// frames, disocclusions taken from the one frame that shows the surface).
+// For a pixel q at time t (A = 0, B = 1) and a candidate v (B -> A): the surface was at q + t v in A and is at
+// q - (1 - t) v in B.
+//   1. Scene change (scd): B as it is.
+//   2. With the images before the game's UI (flag PRE): where B's final image differs from its image before the UI,
+//      the UI is there. How much of the scene shows through it is measured from A to B (how much of the scene's
+//      change reaches the final images); an opaque UI (or a still scene under it) gives B's final pixel (the newest
+//      UI, never interpolated), a translucent one (the mini-map's backdrop, soft edges) the interpolated scene under
+//      B's UI (step 5). Flag MASK (no such images): a pixel equal in A and B is B's (keeps a still HUD sharp; moving
+//      UI may smear).
+//   3. A moving surface lands here (the game field, fg_scatter.comp; or a direct neighbour of here: 1-pixel cracks):
+//      unless B shows a still surface nearer than it right here, it is B's sample, blended with A's when A's sample
+//      is the same moving surface (its own motion matches) - otherwise the surface was hidden in A. When B's sample
+//      is not that surface (the field's dilated edge) A's is used if it is, else the still candidates decide.
+//      (Vectors that disagree with the pictures for a whole object were already refused by fg_check.comp: such
+//      objects are still surfaces here. A per-pixel colour test of the game's vectors was tried and dropped: a
+//      character that does not move under fog that changes turned to noise.)
+//   4. Else the still candidates: the flow at q itself (bilinear: neighbours that pick it warp together), the optical
+//      flow field at time t (blocky; right at the edges between surfaces moving differently) and zero, the latter two
+//      with a small handicap. Each is scored by how well A's and B's samples agree (the pixel and four luma taps 2
+//      pixels out: one pixel of a repeating texture agrees by chance) and whether each sample belongs to a still
+//      surface (or one moving like v); the best wins. When none fits well, the flow of the 8 blocks around (1 and 2 blocks away) is tried
+//      too: a block that holds a moving object's edge has a flow that fits neither the object nor the background,
+//      its neighbours have the background's. Both samples fit: blend; one: that one (being covered: A's; uncovered:
+//      B's).
+//   5. The translucent UI of step 2 over the result.
+//   a.xy  frame size W, H; a.zw  motion size
+//   b.xy  flow block grid; b.z  flags (1 game motion in A, 2 in B, 4 PRE, 8 MASK, 16 flow valid); b.w  debug view
+//         (0 off, 1 vectors, 2 UI (red B's, orange translucent) and still masks, 3 optical flow, 4 which rule: magenta 1,
+//         red 2, untinted 3, green 4, yellow 5, cyan 6)
+//   f.x  t; f.yz  motion texels per frame pixel; f.w  the bits of packHalf2x16(the view rectangle's origin in motion
+//   texels); g.xy  frame pixels per flow pixel; g.z  UI threshold; g.w  vector
+//   tolerance (share of the length)
+//   bindings 0 A (before the UI with PRE), 1 B (likewise), 2 B's final image, 3 A's motion, 4 B's motion, 5 the
+//   filtered flow; 6 the output; 9, 10 game field x, y; 11, 12 flow field x, y; 13 scene change state; 14 A's final
+//   image
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+#include "fg_common.glsl"
+
+layout(set = 0, binding = 0) uniform sampler2D colA;
+layout(set = 0, binding = 1) uniform sampler2D colB;
+layout(set = 0, binding = 2) uniform sampler2D finB;
+layout(set = 0, binding = 3) uniform sampler2D motA;
+layout(set = 0, binding = 4) uniform sampler2D motB;
+layout(set = 0, binding = 5) uniform sampler2D flowTex;
+layout(set = 0, binding = 14) uniform sampler2D finA;   // A's final image (with PRE; else any image)
+layout(set = 0, binding = 6) uniform writeonly image2D outImg;
+layout(std430, set = 0, binding = 9) readonly buffer GFX { uint k[]; } gfx;
+layout(std430, set = 0, binding = 10) readonly buffer GFY { uint k[]; } gfy;
+layout(std430, set = 0, binding = 11) readonly buffer OFX { uint k[]; } ofx;
+layout(std430, set = 0, binding = 12) readonly buffer OFY { uint k[]; } ofy;
+layout(std430, set = 0, binding = 13) readonly buffer ScdState FG_SCD_BLOCK scd;
+
+const uint F_GAME_A = 1u, F_GAME_B = 2u, F_PRE = 4u, F_MASK = 8u, F_FLOW = 16u;
+
+vec2 invWH;
+uint flags;
+
+vec3 sampleA(vec2 p) { return textureLod(colA, p * invWH, 0.0).rgb; }
+vec3 sampleB(vec2 p) { return textureLod(colB, p * invWH, 0.0).rgb; }
+vec2 g_mo;   // where the frame's top left corner is in the motion images (the game's view rectangle there)
+vec4 motion_at(sampler2D s, vec2 p)
+{
+    ivec2 i = clamp(ivec2(g_mo + p * pc.f.yz), ivec2(0), pc.a.zw - 1);
+    return texelFetch(s, i, 0);
+}
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float max3(vec3 c) { return max(c.r, max(c.g, c.b)); }
+bool close_to(vec2 a, vec2 b) { return length(a - b) <= max(1.5, pc.g.w * max(length(a), length(b))); }
+
+// the game field at frame position p: vector (frame pixels) and log2 depth
+bool game_at(ivec2 i, out vec2 v, out float z)
+{
+    if (i.x < 0 || i.y < 0 || i.x >= pc.a.z || i.y >= pc.a.w)
+        return false;
+    uint n = uint(i.y) * uint(pc.a.z) + uint(i.x);
+    uint kx = gfx.k[n], ky = gfy.k[n];
+    if (kx == 0u || ky == 0u)
+        return false;
+    v = vec2(unpackHalf2x16(kx & 0xffffu).x, unpackHalf2x16(ky & 0xffffu).x);
+    z = float(kx >> 16u) / 2730.0 - 24.0;
+    return true;
+}
+
+// a still candidate v (B -> A): its error and samples
+struct Cand { float e; vec3 a, b; bool aOk, bOk; vec2 v; };
+vec2 g_near;     // a moving object's vector near this pixel (B's motion), when g_has_near
+bool g_has_near;
+vec2 g_ref;      // the likeliest still vector here: the flow away from that object (or the flow here)
+Cand still_try(vec2 qc, float t, vec2 v, float bias, bool gameA, bool gameB)
+{
+    Cand c;
+    vec2 pB = qc - (1.0 - t) * v, pA = qc + t * v;
+    c.b = sampleB(pB);
+    c.a = sampleA(pA);
+    // how well a small patch around the two samples agrees (four luma taps 2 pixels out): a single pixel of a
+    // repeating texture (cobblestones, grass) often agrees by chance under a wrong vector, and neighbours that pick
+    // different vectors show as noise
+    float pe = 0.0;
+    const vec2 po[4] = vec2[4](vec2(2.0, 0.0), vec2(-2.0, 0.0), vec2(0.0, 2.0), vec2(0.0, -2.0));
+    for (int k = 0; k < 4; ++k)
+        pe += abs(lum(sampleA(pA + po[k])) - lum(sampleB(pB + po[k])));
+    c.bOk = true;
+    c.aOk = true;
+    if (gameB)
+    {
+        vec4 mb = motion_at(motB, pB);
+        c.bOk = mb.w < 0.5 || close_to(mb.xy, v);
+    }
+    if (gameA)
+    {
+        vec4 ma = motion_at(motA, pA);
+        c.aOk = ma.w < 0.5 || close_to(ma.xy, v);
+    }
+    // both samples on surfaces that may move by v: how well they agree; one (the surface is hidden in the other frame,
+    // the colours cannot agree): a fixed cost; neither: worst
+    float agree = max3(abs(c.a - c.b)) + 0.5 * pe;
+    // (one-sided candidates are told apart by how close they are to the likeliest still vector)
+    float oneSided = 0.1 + min(0.004 * length(v - g_ref), 0.1);
+    c.e = (c.aOk && c.bOk ? agree : c.aOk || c.bOk ? oneSided : 0.5 + agree) + bias;
+    // a still surface beside a moving object rarely moves with it: such a vector is usually optical flow that the
+    // object dragged along (its block holds part of it)
+    if (g_has_near && close_to(v, g_near))
+        c.e += 0.12;
+    c.v = v;
+    return c;
+}
+
+vec3 vec_color(vec2 v)
+{
+    float l = length(v);
+    if (l < 0.25)
+        return vec3(0.5);
+    float a = atan(v.y, v.x) / 6.2831853 + 0.5;
+    vec3 h = clamp(abs(fract(a + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+    return mix(vec3(0.5), h, clamp(l / 24.0, 0.15, 1.0));
+}
+
+void main()
+{
+    ivec2 q = ivec2(gl_GlobalInvocationID.xy);
+    if (q.x >= pc.a.x || q.y >= pc.a.y)
+        return;
+    invWH = 1.0 / vec2(pc.a.xy);
+    g_mo = unpackHalf2x16(floatBitsToUint(pc.f.w));
+    flags = uint(pc.b.z);
+    int view = pc.b.w;
+    float t = pc.f.x;
+    vec2 qc = vec2(q) + 0.5;
+
+    // 1. scene change: B as it is
+    if ((scd.flags & 1u) != 0u)
+    {
+        imageStore(outImg, q, vec4(texelFetch(finB, q, 0).rgb, 1.0));
+        return;
+    }
+    // 2. the UI. With the images before it: where B's final image differs from its image before the UI, the UI is
+    // there: final = a UI + (1 - a) scene. How much of the scene shows through, 1 - a, is how much of the scene's
+    // change from A to B reaches the final images (the UI standing still): k = (FB - FA).(PB - PA) / |PB - PA|^2.
+    // The generated pixel is then FB + k (scene now - PB): B's own pixel where the UI is opaque (k = 0, or the scene
+    // did not change there), the scene moving under translucent panels (the mini-map's backdrop, soft edges).
+    vec3 uiFinal = vec3(0.0), uiPre = vec3(0.0);
+    float uiK = 0.0;
+    bool uiSome = false;
+    if ((flags & F_PRE) != 0u)
+    {
+        vec3 fb = texelFetch(finB, q, 0).rgb, pb = texelFetch(colB, q, 0).rgb;
+        if (max3(abs(fb - pb)) > pc.g.z)
+        {
+            vec3 fa = texelFetch(finA, q, 0).rgb, pa = texelFetch(colA, q, 0).rgb;
+            vec3 dh = pb - pa;
+            float den = dot(dh, dh);
+            uiK = den > 4e-4 ? clamp(dot(fb - fa, dh) / den, 0.0, 1.0) : 0.0;
+            if (uiK < 0.03)
+            {
+                imageStore(outImg, q, vec4(view == 2 ? mix(fb, vec3(1.0, 0.0, 0.0), 0.5) : fb, 1.0));
+                return;
+            }
+            uiFinal = fb, uiPre = pb, uiSome = true;
+        }
+    }
+    else if ((flags & F_MASK) != 0u)
+    {
+        vec3 a0 = texelFetch(colA, q, 0).rgb, b0 = texelFetch(colB, q, 0).rgb;
+        if (max3(abs(a0 - b0)) <= 1.0 / 255.0)
+        {
+            imageStore(outImg, q, vec4(view == 2 ? mix(b0, vec3(0.0, 0.3, 1.0), 0.4) : b0, 1.0));
+            return;
+        }
+    }
+
+    vec3 res = vec3(0.0);
+    vec2 chosen = vec2(0.0);
+    int rule = 0; // 1 moving (both), 2 moving (B only), 3 still (both), 4 still (B), 5 still (A), 6 still (neither)
+    bool gameA = (flags & F_GAME_A) != 0u, gameB = (flags & F_GAME_B) != 0u;
+
+    // 3. a moving surface lands here
+    if (gameB)
+    {
+        ivec2 mi = ivec2(g_mo + qc * pc.f.yz);
+        vec2 v, vn;
+        float z, zn;
+        bool hit = game_at(mi, v, z);
+        if (!hit)
+        {
+            float bestZ = -1e9;
+            const ivec2 nb[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+            for (int k = 0; k < 4; ++k)
+                if (game_at(mi + nb[k], vn, zn) && zn > bestZ)
+                {
+                    bestZ = zn;
+                    v = vn;
+                    z = zn;
+                    hit = true;
+                }
+        }
+        if (hit)
+        {
+            vec4 here = motion_at(motB, qc);
+            bool occluded = here.w < 0.5 && here.z > z + 0.1; // a still surface nearer than the moving one, here in B
+            if (!occluded)
+            {
+                vec2 pB = qc - (1.0 - t) * v, pA = qc + t * v;
+                vec3 b = sampleB(pB), a = sampleA(pA);
+                // B's sample must be the moving surface itself (the field is dilated by a pixel or two: at its edge
+                // pB can land on the background beside the object, a displaced copy of it)
+                vec4 mb = motion_at(motB, pB);
+                bool bOk = mb.w > 0.5 && close_to(mb.xy, v), aOk;
+                if (gameA)
+                {
+                    vec4 ma = motion_at(motA, pA);
+                    aOk = ma.w > 0.5 && close_to(ma.xy, v);
+                }
+                else
+                {
+                    aOk = abs(lum(a) - lum(b)) < 0.08;
+                }
+                if (bOk || (gameA && aOk))
+                {
+                    res = bOk ? (aOk ? mix(a, b, t) : b) : a;
+                    chosen = v;
+                    rule = bOk ? (aOk ? 1 : 2) : 5;
+                }
+            }
+        }
+    }
+
+    // 4. still surfaces: the flow here, the flow field at time t, zero
+    if (rule == 0)
+    {
+        // the smooth (bilinear) flow first: neighbours that pick it warp together; the field at time t (blocky, right at
+        // the edges between surfaces moving differently) and zero only when they agree clearly better
+        vec2 cand[3];
+        float cbias[3];
+        int nc = 0;
+        vec2 rawFlow = vec2(0.0);
+        // on an object whose game vector was refused (fg_check), its motion is unknown: smooth candidates only, unless
+        // the others agree much better (blocks of the field's vectors show as squares on a character)
+        float blocky = gameB && abs(motion_at(motB, qc).w - 0.25) < 0.1 ? 0.06 : 0.0;
+        if ((flags & F_FLOW) != 0u)
+        {
+            vec2 bpos = qc / (pc.g.xy * 8.0); // block grid position
+            ivec2 bi = clamp(ivec2(bpos), ivec2(0), pc.b.xy - 1);
+            uint n = uint(bi.y) * uint(pc.b.x) + uint(bi.x);
+            uint kx = ofx.k[n], ky = ofy.k[n];
+            vec2 raw = textureLod(flowTex, bpos / vec2(pc.b.xy), 0.0).xy * pc.g.xy;
+            rawFlow = raw;
+            cand[nc] = raw, cbias[nc++] = 0.0;
+            if (kx != 0u && ky != 0u)
+                cand[nc] = vec2(unpackHalf2x16(kx & 0xffffu).x, unpackHalf2x16(ky & 0xffffu).x) * pc.g.xy,
+                cbias[nc++] = 0.015 + blocky;
+        }
+        cand[nc] = vec2(0.0), cbias[nc++] = nc > 0 ? 0.02 : 0.0;
+        g_has_near = false;
+        g_ref = rawFlow;
+        if (gameB)
+        {
+            const vec2 off[4] = vec2[4](vec2(12.0, 0.0), vec2(-12.0, 0.0), vec2(0.0, 12.0), vec2(0.0, -12.0));
+            for (int k = 0; k < 4 && !g_has_near; ++k)
+            {
+                vec4 m = motion_at(motB, qc + off[k]);
+                if (m.w > 0.5 && dot(m.xy, m.xy) > 4.0)
+                {
+                    g_has_near = true;
+                    g_near = m.xy;
+                    if ((flags & F_FLOW) != 0u)
+                    {
+                        ivec2 rb = ivec2((qc - 2.0 * off[k]) / (pc.g.xy * 8.0));
+                        g_ref = texelFetch(flowTex, clamp(rb, ivec2(0), pc.b.xy - 1), 0).xy * pc.g.xy;
+                    }
+                }
+            }
+        }
+        Cand best;
+        best.e = 1e9;
+        for (int k = 0; k < nc; ++k)
+        {
+            Cand c = still_try(qc, t, cand[k], cbias[k], gameA, gameB);
+            if (c.e < best.e)
+                best = c;
+        }
+        if (best.e > 0.04 && (flags & F_FLOW) != 0u)
+        {
+            ivec2 bi = ivec2(qc / (pc.g.xy * 8.0));
+            const ivec2 nb[8] = ivec2[8](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1), ivec2(2, 0), ivec2(-2, 0),
+                                         ivec2(0, 2), ivec2(0, -2));
+            for (int k = 0; k < 8; ++k)
+            {
+                vec2 v = texelFetch(flowTex, clamp(bi + nb[k], ivec2(0), pc.b.xy - 1), 0).xy * pc.g.xy;
+                Cand c = still_try(qc, t, v, 0.025 + blocky + 0.002 * float(k), gameA, gameB);
+                if (c.e < best.e)
+                    best = c;
+            }
+        }
+        vec3 bestA = best.a, bestB = best.b;
+        bool bestAOk = best.aOk, bestBOk = best.bOk;
+        chosen = best.v;
+        if (bestAOk && bestBOk)
+            res = mix(bestA, bestB, t), rule = 3;
+        else if (bestBOk)
+            res = bestB, rule = 4;
+        else if (bestAOk)
+            res = bestA, rule = 5;
+        else
+            res = mix(bestA, bestB, t), rule = 6;
+    }
+
+    // 5. the translucent UI of step 2 on top
+    if (uiSome)
+        res = clamp(uiFinal + uiK * (res - uiPre), 0.0, 1.0);
+
+    if (view == 1)
+        res = mix(res, vec_color(chosen), 0.6);
+    else if (view == 2 && uiSome)
+        res = mix(res, vec3(1.0, 0.6, 0.0), 0.5);
+    else if (view == 3 && (flags & F_FLOW) != 0u)
+        res = mix(res, vec_color(textureLod(flowTex, qc / (pc.g.xy * 8.0) / vec2(pc.b.xy), 0.0).xy * pc.g.xy), 0.6);
+    else if (view == 4)
+    {
+        const vec3 tint[7] = vec3[7](vec3(0.5), vec3(1.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0), vec3(0.5),
+                                     vec3(0.0, 1.0, 0.0), vec3(1.0, 1.0, 0.0), vec3(0.0, 1.0, 1.0));
+        if (rule != 3)
+            res = mix(res, tint[rule], 0.5);
+    }
+    imageStore(outImg, q, vec4(res, 1.0));
+}

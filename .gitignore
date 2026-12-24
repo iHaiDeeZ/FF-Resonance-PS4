@@ -1,0 +1,43 @@
+# build outputs (most of them are made from the game)
+build/
+__pycache__/
+*.pyc
+*.elf
+*.oelf
+*.so
+*.stackdump
+
+# the game: never in this repository (dumps, keys, extracted files, transferred data, recordings)
+/input/
+/data/
+/clips/
+*.keys
+*.nsp
+*.xci
+*.nca
+*.nso
+*.nro
+*.npdm
+*.pak
+*.utoc
+*.ucas
+
+# made from the game: packages, packed modules, translated shaders, pipeline lists, driver caches
+*.pkg
+*.ffz
+*.foz
+*.pack
+*.nxj
+*.nxa
+*.miss
+*.spv
+
+# game art: put your own icon here (port/live/ps4/build.sh)
+/port/live/ps4/icon0.png
+
+# local only
+/references/
+/ROADMAP.md
+/NxExtractor.exe
+/Projects/
+/Resonance/

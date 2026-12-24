@@ -1,0 +1,500 @@
+[   0.000] vkprobe 01.00 start (built Dec 18 2026 13:28:28)
+[   0.007] watchdog: on (step limits as logged, 20 s grace, 300 s total)
+[   0.016] step: VideoOut open
+[   0.020] video_out_open = yes, handle 1309737216
+[   0.026] step: vk_get_instance_proc_addr
+[   0.031] vkGetInstanceProcAddr = 0x441850
+[   0.037] step: vkEnumerateInstanceVersion
+[   0.042] instance version: 1.4.335 (result 0)
+[   0.047] step: vkEnumerateInstanceExtensionProperties
+[   0.054] instance extensions: 10 (result 0)
+[   0.059]   iext VK_KHR_device_group_creation v1
+[   0.065]   iext VK_KHR_external_fence_capabilities v1
+[   0.071]   iext VK_KHR_external_memory_capabilities v1
+[   0.077]   iext VK_KHR_external_semaphore_capabilities v1
+[   0.084]   iext VK_KHR_get_physical_device_properties2 v2
+[   0.091]   iext VK_EXT_debug_report v10
+[   0.096]   iext VK_EXT_debug_utils v2
+[   0.100]   iext VK_EXT_headless_surface v1
+[   0.106]   iext VK_KHR_surface v25
+[   0.110]   iext VK_EXT_headless_surface v1
+[   0.115] step: vkCreateInstance
+[   0.121]   [wsi] ps4kit/wsi: vkCreateInstance = 0
+[   0.127] vkCreateInstance (api 1.3, VK_KHR_surface + VK_EXT_headless_surface) = 0
+[   0.136] step: vkEnumeratePhysicalDevices
+[   0.209] physical devices: 1 (result 0)
+[   0.214] step: vkGetPhysicalDeviceProperties2
+[   0.220] device: AMD Liverpool (PS4) (RADV BONAIRE)
+[   0.226]   type integrated, vendor 0x1002, device 0x9920
+[   0.233]   api 1.3.335, driver version 0x06800008 (26.0.8)
+[   0.239]   driver id 3, name 'radv', info 'Mesa 26.0.8 (git-0ef05efa55)', conformance 1.4.0.0
+[   0.249] limits: maxImageDimension1D 16384 2D 16384 3D 2048 Cube 16384, maxImageArrayLayers 2048, maxTexelBufferElements 536870912
+[   0.263] limits: maxPushConstantsSize 256, maxUniformBufferRange 4294967295, maxStorageBufferRange 4294967295, maxBoundDescriptorSets 32
+[   0.277] limits: per stage: samplers 8388606, UBOs 8388606, SSBOs 8388606, sampled images 8388606, storage images 8388606, resources 8388606
+[   0.291] limits: minUBOAlign 4, minSSBOAlign 4, minTexelBufferAlign 4, nonCoherentAtomSize 64, bufferImageGranularity 1, minMemoryMapAlignment 4096
+[   0.307] limits: maxMemoryAllocationCount 4294967295, maxSamplerAllocationCount 65536, maxVertexInputAttributes 32 bindings 32 stride 2048, maxColorAttachments 8, maxViewports 16, maxSamplerAnisotropy 16
+[   0.327] limits: compute shared 65536, workgroup invocations 1024, size 1024x1024x1024, framebuffer 16384x16384 layers 1024, color samples 0xf depth samples 0xf, timestampPeriod 10.000 ns, maxClipDistances 8 maxCullDistances 8
+[   0.350] limits: geometry output vertices 256 components 1024 invocations 32, tess gen level 64 patch size 32
+[   0.361] subgroup: size 64, stages 0x3f, ops 0x6ff, quad ops in all stages yes; size control 64..64, required-size stages 0x0
+[   0.374] 1.1: maxMultiviewViewCount 8, maxPerSetDescriptors 22369621, maxMemoryAllocationSize 4095 MiB
+[   0.385] 1.2 descriptor indexing: maxUpdateAfterBindDescriptorsInAllPools 67108863, UAB per stage: samplers 8388606 UBOs 8388606 SSBOs 8388606 sampled 8388606 storage 8388606; nonUniformIndexingNative sampled no storage-buf no
+[   0.408] 1.2: float controls denorm32 preserve yes flush yes, rte32 yes, filterMinmax yes, maxTimelineSemaphoreValueDiff 18446744073709551615, framebufferIntegerColorSampleCounts 0x1
+[   0.426] 1.3: maxInlineUniformBlockSize 4194304, maxBufferSize 4095 MiB, storageTexelBufferOffsetAlignment 4, uniformTexelBufferOffsetAlignment 4
+[   0.441] push descriptors: maxPushDescriptors 32
+[   0.447] external memory host: minImportedHostPointerAlignment 4096
+[   0.454] GPL: fastLinking yes, independentInterpolationDecoration yes
+[   0.462] transform feedback: streams 4, buffers 4, bufferSize 4294967295, queries yes, rasterizationStreamSelect no, draw yes
+[   0.475] custom border color: maxCustomBorderColorSamplers 4096
+[   0.483] robustness2: robustStorageBufferAccessSizeAlignment 4, robustUniformBufferAccessSizeAlignment 4
+[   0.494] EDS3: dynamicPrimitiveTopologyUnrestricted no
+[   0.500] map memory placed: minPlacedMemoryMapAlignment 16384
+[   0.507] vertex attribute divisor: maxVertexAttribDivisor 4294967295, nonzero instance yes
+[   0.517] step: vkEnumerateDeviceExtensionProperties
+[   0.523] device extensions: 183 (result 0)
+[   0.528]   dext VK_KHR_8bit_storage v1
+[   0.533]   dext VK_KHR_16bit_storage v1
+[   0.538]   dext VK_KHR_bind_memory2 v1
+[   0.543]   dext VK_KHR_buffer_device_address v1
+[   0.549]   dext VK_KHR_calibrated_timestamps v1
+[   0.555]   dext VK_KHR_compute_shader_derivatives v1
+[   0.561]   dext VK_KHR_copy_commands2 v1
+[   0.566]   dext VK_KHR_create_renderpass2 v1
+[   0.571]   dext VK_KHR_dedicated_allocation v3
+[   0.577]   dext VK_KHR_deferred_host_operations v4
+[   0.583]   dext VK_KHR_depth_clamp_zero_one v1
+[   0.589]   dext VK_KHR_depth_stencil_resolve v1
+[   0.594]   dext VK_KHR_descriptor_update_template v1
+[   0.601]   dext VK_KHR_device_group v4
+[   0.606]   dext VK_KHR_draw_indirect_count v1
+[   0.611]   dext VK_KHR_driver_properties v1
+[   0.616]   dext VK_KHR_dynamic_rendering v1
+[   0.622]   dext VK_KHR_dynamic_rendering_local_read v1
+[   0.628]   dext VK_KHR_external_fence v1
+[   0.633]   dext VK_KHR_external_fence_fd v1
+[   0.639]   dext VK_KHR_external_memory v1
+[   0.644]   dext VK_KHR_external_memory_fd v1
+[   0.649]   dext VK_KHR_external_semaphore v1
+[   0.655]   dext VK_KHR_external_semaphore_fd v1
+[   0.660]   dext VK_KHR_format_feature_flags2 v2
+[   0.666]   dext VK_KHR_get_memory_requirements2 v1
+[   0.672]   dext VK_KHR_global_priority v1
+[   0.677]   dext VK_KHR_image_format_list v1
+[   0.683]   dext VK_KHR_imageless_framebuffer v1
+[   0.689]   dext VK_KHR_line_rasterization v1
+[   0.694]   dext VK_KHR_load_store_op_none v1
+[   0.700]   dext VK_KHR_maintenance1 v2
+[   0.705]   dext VK_KHR_maintenance2 v1
+[   0.710]   dext VK_KHR_maintenance3 v1
+[   0.714]   dext VK_KHR_maintenance4 v2
+[   0.720]   dext VK_KHR_maintenance5 v1
+[   0.724]   dext VK_KHR_maintenance6 v1
+[   0.729]   dext VK_KHR_maintenance7 v1
+[   0.734]   dext VK_KHR_maintenance8 v1
+[   0.739]   dext VK_KHR_maintenance9 v1
+[   0.744]   dext VK_KHR_maintenance10 v1
+[   0.749]   dext VK_KHR_map_memory2 v1
+[   0.754]   dext VK_KHR_multiview v1
+[   0.758]   dext VK_KHR_pipeline_binary v1
+[   0.763]   dext VK_KHR_pipeline_executable_properties v1
+[   0.770]   dext VK_KHR_pipeline_library v1
+[   0.775]   dext VK_KHR_push_descriptor v2
+[   0.780]   dext VK_KHR_relaxed_block_layout v1
+[   0.786]   dext VK_KHR_robustness2 v1
+[   0.791]   dext VK_KHR_sampler_mirror_clamp_to_edge v3
+[   0.797]   dext VK_KHR_sampler_ycbcr_conversion v14
+[   0.803]   dext VK_KHR_separate_depth_stencil_layouts v1
+[   0.810]   dext VK_KHR_shader_atomic_int64 v1
+[   0.816]   dext VK_KHR_shader_clock v1
+[   0.820]   dext VK_KHR_shader_draw_parameters v1
+[   0.826]   dext VK_KHR_shader_expect_assume v1
+[   0.832]   dext VK_KHR_shader_float16_int8 v1
+[   0.837]   dext VK_KHR_shader_float_controls v4
+[   0.843]   dext VK_KHR_shader_float_controls2 v1
+[   0.849]   dext VK_KHR_shader_integer_dot_product v1
+[   0.855]   dext VK_KHR_shader_maximal_reconvergence v1
+[   0.862]   dext VK_KHR_shader_non_semantic_info v1
+[   0.868]   dext VK_KHR_shader_quad_control v1
+[   0.873]   dext VK_KHR_shader_relaxed_extended_instruction v1
+[   0.880]   dext VK_KHR_shader_subgroup_extended_types v1
+[   0.887]   dext VK_KHR_shader_subgroup_rotate v2
+[   0.893]   dext VK_KHR_shader_subgroup_uniform_control_flow v1
+[   0.900]   dext VK_KHR_shader_terminate_invocation v1
+[   0.906]   dext VK_KHR_shader_untyped_pointers v1
+[   0.912]   dext VK_KHR_spirv_1_4 v1
+[   0.917]   dext VK_KHR_storage_buffer_storage_class v1
+[   0.923]   dext VK_KHR_synchronization2 v1
+[   0.928]   dext VK_KHR_timeline_semaphore v2
+[   0.934]   dext VK_KHR_uniform_buffer_standard_layout v1
+[   0.940]   dext VK_KHR_variable_pointers v1
+[   0.946]   dext VK_KHR_vertex_attribute_divisor v1
+[   0.952]   dext VK_KHR_vulkan_memory_model v3
+[   0.957]   dext VK_KHR_workgroup_memory_explicit_layout v1
+[   0.964]   dext VK_KHR_zero_initialize_workgroup_memory v1
+[   0.971]   dext VK_EXT_4444_formats v1
+[   0.976]   dext VK_EXT_attachment_feedback_loop_dynamic_state v1
+[   0.983]   dext VK_EXT_attachment_feedback_loop_layout v2
+[   0.990]   dext VK_EXT_buffer_device_address v2
+[   0.995]   dext VK_EXT_calibrated_timestamps v2
+[   1.001]   dext VK_EXT_color_write_enable v1
+[   1.007]   dext VK_EXT_custom_border_color v12
+[   1.012]   dext VK_EXT_custom_resolve v1
+[   1.017]   dext VK_EXT_depth_bias_control v1
+[   1.023]   dext VK_EXT_depth_clamp_control v1
+[   1.028]   dext VK_EXT_depth_clamp_zero_one v1
+[   1.034]   dext VK_EXT_depth_clip_control v1
+[   1.039]   dext VK_EXT_depth_clip_enable v1
+[   1.045]   dext VK_EXT_depth_range_unrestricted v1
+[   1.051]   dext VK_EXT_descriptor_buffer v1
+[   1.056]   dext VK_EXT_descriptor_indexing v2
+[   1.062]   dext VK_EXT_device_address_binding_report v1
+[   1.068]   dext VK_EXT_device_fault v2
+[   1.073]   dext VK_EXT_device_memory_report v2
+[   1.079]   dext VK_EXT_discard_rectangles v2
+[   1.084]   dext VK_EXT_dynamic_rendering_unused_attachments v1
+[   1.091]   dext VK_EXT_extended_dynamic_state v1
+[   1.097]   dext VK_EXT_extended_dynamic_state2 v1
+[   1.103]   dext VK_EXT_extended_dynamic_state3 v2
+[   1.109]   dext VK_EXT_external_memory_acquire_unmodified v1
+[   1.116]   dext VK_EXT_external_memory_dma_buf v1
+[   1.122]   dext VK_EXT_external_memory_host v1
+[   1.128]   dext VK_EXT_global_priority v2
+[   1.133]   dext VK_EXT_global_priority_query v1
+[   1.138]   dext VK_EXT_graphics_pipeline_library v1
+[   1.145]   dext VK_EXT_hdr_metadata v3
+[   1.149]   dext VK_EXT_host_query_reset v1
+[   1.155]   dext VK_EXT_image_2d_view_of_3d v1
+[   1.160]   dext VK_EXT_image_compression_control v1
+[   1.166]   dext VK_EXT_image_robustness v1
+[   1.172]   dext VK_EXT_image_view_min_lod v1
+[   1.177]   dext VK_EXT_inline_uniform_block v1
+[   1.183]   dext VK_EXT_legacy_vertex_attributes v1
+[   1.189]   dext VK_EXT_line_rasterization v1
+[   1.194]   dext VK_EXT_load_store_op_none v1
+[   1.200]   dext VK_EXT_map_memory_placed v1
+[   1.205]   dext VK_EXT_memory_budget v1
+[   1.210]   dext VK_EXT_memory_priority v1
+[   1.215]   dext VK_EXT_multi_draw v1
+[   1.220]   dext VK_EXT_mutable_descriptor_type v1
+[   1.226]   dext VK_EXT_nested_command_buffer v1
+[   1.231]   dext VK_EXT_non_seamless_cube_map v1
+[   1.237]   dext VK_EXT_pci_bus_info v2
+[   1.242]   dext VK_EXT_physical_device_drm v1
+[   1.248]   dext VK_EXT_pipeline_creation_cache_control v3
+[   1.254]   dext VK_EXT_pipeline_creation_feedback v1
+[   1.260]   dext VK_EXT_pipeline_robustness v1
+[   1.266]   dext VK_EXT_primitive_topology_list_restart v1
+[   1.273]   dext VK_EXT_primitives_generated_query v1
+[   1.279]   dext VK_EXT_private_data v1
+[   1.284]   dext VK_EXT_provoking_vertex v1
+[   1.289]   dext VK_EXT_queue_family_foreign v1
+[   1.295]   dext VK_EXT_robustness2 v1
+[   1.299]   dext VK_EXT_sample_locations v1
+[   1.305]   dext VK_EXT_sampler_filter_minmax v2
+[   1.310]   dext VK_EXT_scalar_block_layout v1
+[   1.316]   dext VK_EXT_separate_stencil_usage v1
+[   1.322]   dext VK_EXT_shader_atomic_float v1
+[   1.327]   dext VK_EXT_shader_atomic_float2 v1
+[   1.333]   dext VK_EXT_shader_demote_to_helper_invocation v1
+[   1.340]   dext VK_EXT_shader_image_atomic_int64 v1
+[   1.346]   dext VK_EXT_shader_module_identifier v1
+[   1.352]   dext VK_EXT_shader_object v1
+[   1.357]   dext VK_EXT_shader_replicated_composites v1
+[   1.363]   dext VK_EXT_shader_stencil_export v1
+[   1.369]   dext VK_EXT_shader_subgroup_ballot v1
+[   1.375]   dext VK_EXT_shader_subgroup_vote v1
+[   1.381]   dext VK_EXT_shader_uniform_buffer_unsized_array v1
+[   1.388]   dext VK_EXT_shader_viewport_index_layer v1
+[   1.394]   dext VK_EXT_subgroup_size_control v2
+[   1.400]   dext VK_EXT_texel_buffer_alignment v1
+[   1.406]   dext VK_EXT_tooling_info v1
+[   1.410]   dext VK_EXT_transform_feedback v1
+[   1.416]   dext VK_EXT_vertex_attribute_divisor v3
+[   1.422]   dext VK_EXT_vertex_input_dynamic_state v2
+[   1.428]   dext VK_EXT_ycbcr_2plane_444_formats v1
+[   1.434]   dext VK_EXT_ycbcr_image_arrays v1
+[   1.440]   dext VK_EXT_zero_initialize_device_memory v1
+[   1.446]   dext VK_AMD_buffer_marker v1
+[   1.451]   dext VK_AMD_draw_indirect_count v2
+[   1.457]   dext VK_AMD_gcn_shader v1
+[   1.461]   dext VK_AMD_memory_overallocation_behavior v1
+[   1.468]   dext VK_AMD_mixed_attachment_samples v1
+[   1.474]   dext VK_AMD_shader_ballot v1
+[   1.479]   dext VK_AMD_shader_core_properties v2
+[   1.485]   dext VK_AMD_shader_core_properties2 v1
+[   1.491]   dext VK_AMD_shader_early_and_late_fragment_tests v1
+[   1.498]   dext VK_AMD_shader_explicit_vertex_parameter v1
+[   1.504]   dext VK_AMD_shader_fragment_mask v1
+[   1.510]   dext VK_AMD_shader_image_load_store_lod v1
+[   1.516]   dext VK_AMD_shader_trinary_minmax v1
+[   1.522]   dext VK_AMD_texture_gather_bias_lod v1
+[   1.528]   dext VK_GOOGLE_decorate_string v1
+[   1.533]   dext VK_GOOGLE_hlsl_functionality1 v1
+[   1.539]   dext VK_GOOGLE_user_type v1
+[   1.544]   dext VK_INTEL_shader_integer_functions2 v1
+[   1.550]   dext VK_NV_compute_shader_derivatives v1
+[   1.557]   dext VK_VALVE_mutable_descriptor_type v1
+[   1.563]   dext VK_KHR_swapchain v70
+[   1.567] ext VK_EXT_external_memory_host                  YES
+[   1.574] ext VK_KHR_external_memory_fd                    YES
+[   1.581] ext VK_EXT_external_memory_dma_buf               YES
+[   1.589] ext VK_EXT_graphics_pipeline_library             YES
+[   1.596] ext VK_KHR_pipeline_library                      YES
+[   1.603] ext VK_EXT_extended_dynamic_state                YES
+[   1.610] ext VK_EXT_extended_dynamic_state2               YES
+[   1.617] ext VK_EXT_extended_dynamic_state3               YES
+[   1.624] ext VK_EXT_vertex_input_dynamic_state            YES
+[   1.631] ext VK_EXT_transform_feedback                    YES
+[   1.638] ext VK_EXT_custom_border_color                   YES
+[   1.645] ext VK_EXT_robustness2                           YES
+[   1.652] ext VK_KHR_dynamic_rendering                     YES
+[   1.659] ext VK_EXT_shader_stencil_export                 YES
+[   1.666] ext VK_KHR_push_descriptor                       YES
+[   1.673] ext VK_EXT_depth_clip_control                    YES
+[   1.680] ext VK_EXT_depth_clip_enable                     YES
+[   1.687] ext VK_EXT_conditional_rendering                 no
+[   1.694] ext VK_EXT_provoking_vertex                      YES
+[   1.701] ext VK_EXT_device_fault                          YES
+[   1.708] ext VK_EXT_fragment_shader_interlock             no
+[   1.715] ext VK_EXT_map_memory_placed                     YES
+[   1.722] ext VK_KHR_map_memory2                           YES
+[   1.729] ext VK_EXT_memory_budget                         YES
+[   1.736] ext VK_KHR_index_type_uint8                      no
+[   1.743] ext VK_EXT_index_type_uint8                      no
+[   1.750] ext VK_KHR_vertex_attribute_divisor              YES
+[   1.757] ext VK_EXT_vertex_attribute_divisor              YES
+[   1.764] ext VK_KHR_maintenance5                          YES
+[   1.771] ext VK_EXT_attachment_feedback_loop_layout       YES
+[   1.779] ext VK_KHR_dynamic_rendering_local_read          YES
+[   1.786] ext VK_EXT_descriptor_indexing                   YES
+[   1.793] ext VK_EXT_descriptor_buffer                     YES
+[   1.800] ext VK_KHR_timeline_semaphore                    YES
+[   1.807] ext VK_KHR_synchronization2                      YES
+[   1.814] ext VK_EXT_line_rasterization                    YES
+[   1.821] ext VK_EXT_color_write_enable                    YES
+[   1.828] ext VK_EXT_4444_formats                          YES
+[   1.835] ext VK_EXT_mutable_descriptor_type               YES
+[   1.842] ext VK_EXT_sampler_filter_minmax                 YES
+[   1.849] ext VK_EXT_mesh_shader                           no
+[   1.856] ext VK_KHR_shader_float16_int8                   YES
+[   1.863] ext VK_EXT_shader_demote_to_helper_invocation    YES
+[   1.870] ext VK_EXT_device_address_binding_report         YES
+[   1.877] ext VK_KHR_swapchain                             YES
+[   1.884] step: memory properties
+[   1.888] memory heaps: 2
+[   1.892]   heap 0: 1024 MiB flags 0x0; budget 1024 MiB, usage 0 MiB
+[   1.900]   heap 1: 2048 MiB flags 0x1 DEVICE_LOCAL; budget 2048 MiB, usage 0 MiB
+[   1.908] memory types: 7
+[   1.912]   type  0: heap 1, flags 0x001 DEVICE_LOCAL
+[   1.918]   type  1: heap 1, flags 0x001 DEVICE_LOCAL
+[   1.924]   type  2: heap 0, flags 0x006 HOST_VISIBLE|HOST_COHERENT
+[   1.932]   type  3: heap 1, flags 0x007 DEVICE_LOCAL|HOST_VISIBLE|HOST_COHERENT
+[   1.941]   type  4: heap 1, flags 0x007 DEVICE_LOCAL|HOST_VISIBLE|HOST_COHERENT
+[   1.949]   type  5: heap 0, flags 0x00e HOST_VISIBLE|HOST_COHERENT|HOST_CACHED
+[   1.958]   type  6: heap 0, flags 0x00e HOST_VISIBLE|HOST_COHERENT|HOST_CACHED
+[   1.967] step: queue families
+[   1.971] queue families: 1
+[   1.975]   family 0: 1 queue(s), GRAPHICS|COMPUTE|TRANSFER|SPARSE, timestampValidBits 64, granularity 1x1x1
+[   1.986] using queue family 0
+[   1.990] step: vkGetPhysicalDeviceFeatures2
+[   1.995] features 1.0: robustBufferAccess yes geometryShader yes tessellationShader yes shaderInt64 yes shaderFloat64 yes shaderInt16 yes samplerAnisotropy yes independentBlend yes dualSrcBlend yes logicOp yes
+[   2.016] features 1.0: textureCompressionBC yes ETC2 no ASTC_LDR no depthClamp yes depthBiasClamp yes depthBounds yes fillModeNonSolid yes wideLines yes largePoints yes multiViewport yes multiDrawIndirect yes
+[   2.037] features 1.0: storageImageWriteWithoutFormat yes readWithoutFormat yes vertexPipelineStoresAndAtomics yes fragmentStoresAndAtomics yes clipDistance yes cullDistance yes imageCubeArray yes sampleRateShading yes occlusionQueryPrecise yes pipelineStatisticsQuery yes imageGatherExtended yes
+[   2.066] features 1.1: storageBuffer16BitAccess yes uniformAndStorageBuffer16BitAccess yes multiview yes shaderDrawParameters yes variablePointers yes
+[   2.081] features 1.2: descriptorIndexing yes timelineSemaphore yes bufferDeviceAddress yes shaderFloat16 no shaderInt8 yes storageBuffer8BitAccess yes scalarBlockLayout yes uniformBufferStandardLayout yes hostQueryReset yes samplerFilterMinmax yes drawIndirectCount yes vulkanMemoryModel yes samplerMirrorClampToEdge yes shaderOutputLayer yes shaderOutputViewportIndex yes separateDepthStencilLayouts yes imagelessFramebuffer yes
+[   2.122] features 1.2 descriptor indexing: sampledImageNonUniform yes storageBufferNonUniform yes storageImageNonUniform yes UAB sampledImage yes storageImage yes storageBuffer yes uniformBuffer yes updateUnusedWhilePending yes partiallyBound yes variableDescriptorCount yes runtimeDescriptorArray yes
+[   2.152] features 1.3: dynamicRendering yes synchronization2 yes maintenance4 yes demoteToHelper yes robustImageAccess yes inlineUniformBlock yes subgroupSizeControl yes computeFullSubgroups yes pipelineCreationCacheControl yes terminateInvocation yes zeroInitializeWorkgroupMemory yes
+[   2.180] features ext: depthClipControl yes customBorderColors yes (withoutFormat yes) EDS yes EDS2 yes (logicOp yes patchControlPoints yes) vertexInputDynamicState yes conditionalRendering no transformFeedback yes geometryStreams yes provokingVertexLast yes
+[   2.205] features EDS3: polygonMode yes rasterSamples yes depthClampEnable yes logicOpEnable yes colorBlendEnable yes colorBlendEquation yes colorWriteMask yes depthClipEnable yes depthClipNegativeOneToOne yes rasterizationStream no alphaToCoverage yes lineRasterizationMode yes provokingVertexMode yes
+[   2.234] features ext: robustBufferAccess2 yes robustImageAccess2 yes nullDescriptor yes deviceFault yes graphicsPipelineLibrary yes memoryMapPlaced yes memoryMapRangePlaced no memoryUnmapReserve yes depthClipEnable yes indexTypeUint8 no vertexAttributeInstanceRateDivisor yes colorWriteEnable yes formatA4R4G4B4 yes fragmentShaderPixelInterlock no
+[   2.268] totk-required: all present
+[   2.273] totk-fallbacks: float64 native, SSBO align 4 (exact), GPL on (feature yes, fastLinking yes), subgroup 32-pin no (stages run at device size) (size 64), host import advertised (see host-import test), ASTC not supported (runtime decode)
+[   2.297] step: format properties
+[   2.301] fmt: letters = Sampled Filter Color Blend Depth storageImage Atomic transfer Vertexbuf Uniformtexel Wstoragetexel x(blitsrc) X(blitdst)
+[   2.316] fmt BC1_RGB_UNORM_BLOCK        optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.328] fmt BC1_RGBA_UNORM_BLOCK       optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.340] fmt BC1_RGBA_SRGB_BLOCK        optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.352] fmt BC2_UNORM_BLOCK            optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.364] fmt BC2_SRGB_BLOCK             optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.377] fmt BC3_UNORM_BLOCK            optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.389] fmt BC3_SRGB_BLOCK             optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.401] fmt BC4_UNORM_BLOCK            optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.413] fmt BC4_SNORM_BLOCK            optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.425] fmt BC5_UNORM_BLOCK            optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.437] fmt BC5_SNORM_BLOCK            optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.450] fmt BC6H_UFLOAT_BLOCK          optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.462] fmt BC6H_SFLOAT_BLOCK          optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.474] fmt BC7_UNORM_BLOCK            optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.486] fmt BC7_SRGB_BLOCK             optimal SF.....t...x. 0x0001d401  linear .............  buffer .............
+[   2.499] fmt ASTC_4x4_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.512] fmt ASTC_4x4_SRGB_BLOCK        optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.525] fmt ASTC_5x4_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.539] fmt ASTC_5x5_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.552] fmt ASTC_6x5_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.566] fmt ASTC_6x6_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.579] fmt ASTC_6x6_SRGB_BLOCK        optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.593] fmt ASTC_8x5_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.606] fmt ASTC_8x6_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.619] fmt ASTC_8x8_UNORM_BLOCK       optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.633] fmt ASTC_8x8_SRGB_BLOCK        optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.646] fmt ASTC_10x5_UNORM_BLOCK      optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.660] fmt ASTC_10x6_UNORM_BLOCK      optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.673] fmt ASTC_10x8_UNORM_BLOCK      optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.686] fmt ASTC_10x10_UNORM_BLOCK     optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.700] fmt ASTC_12x10_UNORM_BLOCK     optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.713] fmt ASTC_12x12_UNORM_BLOCK     optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.727] fmt ETC2_R8G8B8_UNORM_BLOCK    optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.740] fmt ETC2_R8G8B8A8_UNORM_BLOCK  optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.753] fmt EAC_R11_UNORM_BLOCK        optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   2.767] fmt R8G8B8A8_UNORM             optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.779] fmt R8G8B8A8_SRGB              optimal SFCB...t...xX 0x0000dd81  linear SFCB...t...xX  buffer ..........W..
+[   2.791] fmt R8G8B8A8_SNORM             optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.803] fmt R8G8B8A8_UINT              optimal S.C..I.t...xX 0x0000cc83  linear S.C..I.t...xX  buffer ........VUW..
+[   2.816] fmt B8G8R8A8_UNORM             optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.828] fmt B8G8R8A8_SRGB              optimal SFCB...t...xX 0x0000dd81  linear SFCB...t...xX  buffer ..........W..
+[   2.840] fmt A2B10G10R10_UNORM_PACK32   optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.852] fmt A2R10G10B10_UNORM_PACK32   optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.864] fmt B10G11R11_UFLOAT_PACK32    optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.877] fmt E5B9G9R9_UFLOAT_PACK32     optimal SF.....t...x. 0x0000d401  linear SF.....t...x.  buffer .............
+[   2.889] fmt R16G16B16A16_SFLOAT        optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.901] fmt R16G16B16A16_UNORM         optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.913] fmt R32G32B32A32_SFLOAT        optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.925] fmt R32G32B32A32_UINT          optimal S.C..I.t...xX 0x0000cc83  linear S.C..I.t...xX  buffer ........VUW..
+[   2.938] fmt R8_UNORM                   optimal SFCB.I.t...xX 0x0001dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.950] fmt R8G8_UNORM                 optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.962] fmt R16_UNORM                  optimal SFCB.I.t...xX 0x0001dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.974] fmt R16_SFLOAT                 optimal SFCB.I.t...xX 0x0001dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.986] fmt R16G16_SFLOAT              optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   2.999] fmt R16G16_UNORM               optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   3.011] fmt R32_SFLOAT                 optimal SFCB.IAt...xX 0x0001dd87  linear SFCB.IAt...xX  buffer ........VUW..
+[   3.023] fmt R32_UINT                   optimal S.C..IAt...xX 0x0000cc87  linear S.C..IAt...xX  buffer ........VUW..
+[   3.035] fmt R32G32_SFLOAT              optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer ........VUW..
+[   3.047] fmt R5G6B5_UNORM_PACK16        optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.060] fmt B5G6R5_UNORM_PACK16        optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.072] fmt A1R5G5B5_UNORM_PACK16      optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.084] fmt R5G5B5A1_UNORM_PACK16      optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.096] fmt R4G4B4A4_UNORM_PACK16      optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.109] fmt B4G4R4A4_UNORM_PACK16      optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.121] fmt A4R4G4B4_UNORM_PACK16      optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.133] fmt A4B4G4R4_UNORM_PACK16      optimal SFCB.I.t...xX 0x0000dd83  linear SFCB.I.t...xX  buffer .............
+[   3.145] fmt D16_UNORM                  optimal SF..DI.t...xX 0x0001de03  linear .............  buffer .............
+[   3.157] fmt X8_D24_UNORM_PACK32        optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   3.171] fmt D24_UNORM_S8_UINT          optimal ............. 0x00000000  linear .............  buffer .............  UNSUPPORTED
+[   3.184] fmt D32_SFLOAT                 optimal SF..DI.t...xX 0x0001de03  linear .............  buffer .............
+[   3.196] fmt D32_SFLOAT_S8_UINT         optimal SF..D..t...x. 0x0000d601  linear .............  buffer .............
+[   3.209] fmt S8_UINT                    optimal S...D..t...xX 0x0000ce01  linear .............  buffer .............
+[   3.221] fmt D16_UNORM_S8_UINT          optimal SF..D..t...x. 0x0000d601  linear .............  buffer .............
+[   3.233] step: vkCreateDevice (full feature set, TotK style)
+[   3.240] enabling 24 device extensions:
+[   3.245]   enable VK_KHR_swapchain
+[   3.250]   enable VK_KHR_push_descriptor
+[   3.255]   enable VK_EXT_depth_clip_control
+[   3.260]   enable VK_EXT_custom_border_color
+[   3.265]   enable VK_EXT_extended_dynamic_state
+[   3.271]   enable VK_EXT_extended_dynamic_state2
+[   3.277]   enable VK_EXT_extended_dynamic_state3
+[   3.283]   enable VK_EXT_vertex_input_dynamic_state
+[   3.289]   enable VK_EXT_transform_feedback
+[   3.294]   enable VK_EXT_provoking_vertex
+[   3.299]   enable VK_EXT_robustness2
+[   3.304]   enable VK_EXT_device_fault
+[   3.309]   enable VK_EXT_depth_clip_enable
+[   3.314]   enable VK_KHR_vertex_attribute_divisor
+[   3.320]   enable VK_EXT_color_write_enable
+[   3.325]   enable VK_EXT_4444_formats
+[   3.330]   enable VK_KHR_line_rasterization
+[   3.336]   enable VK_KHR_pipeline_library
+[   3.341]   enable VK_EXT_graphics_pipeline_library
+[   3.347]   enable VK_KHR_map_memory2
+[   3.351]   enable VK_EXT_map_memory_placed
+[   3.357]   enable VK_EXT_external_memory_host
+[   3.362]   enable VK_EXT_memory_budget
+[   3.367]   enable VK_EXT_shader_stencil_export
+[   3.523]   [wsi] ps4kit/wsi: vkCreateDevice with 23 extensions = 0
+[   3.531]   [wsi] ps4kit/wsi:   VK_KHR_push_descriptor
+[   3.537]   [wsi] ps4kit/wsi:   VK_EXT_depth_clip_control
+[   3.544]   [wsi] ps4kit/wsi:   VK_EXT_custom_border_color
+[   3.550]   [wsi] ps4kit/wsi:   VK_EXT_extended_dynamic_state
+[   3.557]   [wsi] ps4kit/wsi:   VK_EXT_extended_dynamic_state2
+[   3.564]   [wsi] ps4kit/wsi:   VK_EXT_extended_dynamic_state3
+[   3.571]   [wsi] ps4kit/wsi:   VK_EXT_vertex_input_dynamic_state
+[   3.579]   [wsi] ps4kit/wsi:   VK_EXT_transform_feedback
+[   3.585]   [wsi] ps4kit/wsi:   VK_EXT_provoking_vertex
+[   3.592]   [wsi] ps4kit/wsi:   VK_EXT_robustness2
+[   3.597]   [wsi] ps4kit/wsi:   VK_EXT_device_fault
+[   3.603]   [wsi] ps4kit/wsi:   VK_EXT_depth_clip_enable
+[   3.610]   [wsi] ps4kit/wsi:   VK_KHR_vertex_attribute_divisor
+[   3.617]   [wsi] ps4kit/wsi:   VK_EXT_color_write_enable
+[   3.624]   [wsi] ps4kit/wsi:   VK_EXT_4444_formats
+[   3.630]   [wsi] ps4kit/wsi:   VK_KHR_line_rasterization
+[   3.636]   [wsi] ps4kit/wsi:   VK_KHR_pipeline_library
+[   3.643]   [wsi] ps4kit/wsi:   VK_EXT_graphics_pipeline_library
+[   3.650]   [wsi] ps4kit/wsi:   VK_KHR_map_memory2
+[   3.656]   [wsi] ps4kit/wsi:   VK_EXT_map_memory_placed
+[   3.662]   [wsi] ps4kit/wsi:   VK_EXT_external_memory_host
+[   3.669]   [wsi] ps4kit/wsi:   VK_EXT_memory_budget
+[   3.675]   [wsi] ps4kit/wsi:   VK_EXT_shader_stencil_export
+[   3.682] vkCreateDevice (full) = 0 in 309.2 ms
+[   3.688] step: load device entry points
+[   3.693] entry points: BeginRendering 0x59f4b0 PipelineBarrier2 0x5b8fd0 GetMemoryHostPointerProperties 0x5d4240 MapMemory2 0x5d90f0
+[   3.706] queue 0x10000a74d0
+[   3.710] step: vkCreateHeadlessSurfaceEXT
+[   3.715] vkCreateHeadlessSurfaceEXT = 0
+[   3.720] surface: present support yes, images 2..3, extent 1920x1080, usage 0x1b
+[   3.729]   surface format 44 colorspace 0
+[   3.734]   surface format 37 colorspace 0
+[   3.740]   present mode 2
+[   3.743]   present mode 1
+[   3.747]   present mode 0
+[   3.751] step: vkCreateSwapchainKHR 1920x1080
+[   3.814]   [wsi] ps4kit/wsi: swapchain of 3 images 1920x1080 B8G8R8A8 pitch 1920, buffers 0+, vsync flips
+[   3.826] vkCreateSwapchainKHR (3 images, format 44, FIFO) = 0
+[   3.833] swapchain images: 3
+[   3.837] step: render pass, framebuffers, command buffers
+[   3.896] swapchain ready: 3 framebuffers, GPU timestamps yes
+[   3.903] step: present 120 frames (render pass clear)
+[   3.909] frame 0: acquire
+[   4.317] frame 0: submit (image 0)
+[   4.403] frame 0: present
+[   4.407]   [wsi] ps4kit/wsi: flip 1 of buffer 0 (GPU-side)
+[   4.414] frame 0: done (wait 0.00 acquire 3.71 record 403.74 submit+present 96.91 ms)
+[   4.423] frame 1: acquire
+[   4.427] frame 1: submit (image 1)
+[   4.442] frame 1: present
+[   4.446]   [wsi] ps4kit/wsi: flip 2 of buffer 1 (GPU-side)
+[   4.452] frame 1: done (wait 0.00 acquire 3.69 record 0.06 submit+present 25.87 ms)
+[   4.462] frame 2: acquire
+[   4.465] frame 2: submit (image 2)
+[   4.481] frame 2: present
+[   4.484]   [wsi] ps4kit/wsi: flip 3 of buffer 2 (GPU-side)
+[   4.491] frame 2: done (wait 0.00 acquire 3.68 record 0.02 submit+present 25.81 ms)
+[   4.927] present: 30/120 frames
+[   5.427] present: 60/120 frames
+[   5.928] present: 90/120 frames
+[   6.428] present: 120/120 frames
+[   6.433] step: vkDeviceWaitIdle after frames
+[   6.438] present: 120/120 frames in 2528.9 ms: avg 21.074 ms/frame (47.45 fps); steady (after frame 10) 16.582 ms/frame; interval min 5.71 max 38.90 ms, 2 late (>25 ms)
+[   6.455] present: CPU per frame: fence wait 0.001, acquire 14.433, record 3.388, submit+present 2.836 ms; GPU clear 0.514 ms (118 samples); flips submitted 120
+[   6.472] present: VideoOut: shown flipArg 120, flips made 120, current buffer 2, gpu_pending 0, pending 0
+[   6.483] step: present 30 frames (dynamic rendering + sync2)
+[   6.946] dynrender: 30/30 frames
+[   6.950] step: vkDeviceWaitIdle after frames
+[   6.955] dynrender: 30/30 frames in 465.7 ms: avg 15.523 ms/frame (64.42 fps); steady (after frame 10) 16.682 ms/frame; interval min 0.04 max 16.71 ms, 0 late (>25 ms)
+[   6.972] dynrender: CPU per frame: fence wait 0.018, acquire 15.138, record 0.021, submit+present 0.021 ms; GPU clear 0.512 ms (30 samples); flips submitted 30
+[   6.989] dynrender: VideoOut: shown flipArg 150, flips made 150, current buffer 2, gpu_pending 0, pending 0
+[   7.000] step: host-import test
+[   7.004] host-import: vkGetMemoryHostPointerPropertiesEXT(0x10006b8000) = 0, memoryTypeBits 0x20
+[   7.022] host-import: vkAllocateMemory(import 1024 KiB, type 5) = -13 -> FAILS (front end must use mirror mode, TOTK_VK_NO_HOST_IMPORT=1)
+[   7.036] step: placed-map test
+[   7.059] placed-map: sceKernelReserveVirtualRange(1024 KiB, align 16384) = 0 -> 0x200028000
+[   7.076] placed-map: vkMapMemory2KHR(placed at 0x200028000) = 0 -> 0x200028000 (at the requested address)
+[   7.094] placed-map: GPU fill submit = 0, wait = 0; at 0x200028000: [0] 0x11111111 (CPU wrote 0x11111111), [1024] 0xcafef00d (GPU wrote 0xcafef00d), [2047] 0xcafef00d -> GPU WRITES VISIBLE AT PLACED ADDRESS
+[   7.115] placed-map: vkUnmapMemory2KHR(reserve yes) = 0
+[   7.122] placed-map: plain vkMapMemory -> 0x43fdf80000: [0] 0x11111111 [1024] 0xcafef00d -> same memory
+[   7.133] step: vkDeviceWaitIdle
+[   7.137] vkDeviceWaitIdle = 0
+[   7.141] present stats (last 10 s window): 0.00 flips/s, acquire wait 0.00 ms/s, longest frame 0.00 ms, acquire timeouts 0; vblank rate 0.000 Hz
+[   7.156] step: ASTC emulation query (second instance, vk_require_astc=true)
+[   7.165] astc-emu: vkCreateInstance (RADV direct) = 0
+[   7.212] astc-emu: textureCompressionASTC_LDR yes; ASTC_4x4_UNORM optimal SF.....t...x. 0x0000d401; ASTC_8x8_SRGB optimal SF.....t...x. 0x0000d401
+[   7.227] summary: vulkan up, present ok
+[   7.232] vkprobe 01.00 done
