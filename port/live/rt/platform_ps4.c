@@ -1030,9 +1030,14 @@ int plat_dir_list(const char *path, void (*fn)(void *ctx, const char *name, int 
         if (fd >= 0) close(fd);
         return -1;
     }
-    static _Thread_local char buf[0x2000];
+    enum { SIZE = 0x2000 };
+    char *buf = malloc(SIZE);   // each call's own: fn may list a folder in this one (fs.c remove_tree)
+    if (!buf) {
+        close(fd);
+        return -1;
+    }
     for (;;) {
-        int n = k_getdents(fd, buf, (int)sizeof buf);
+        int n = k_getdents(fd, buf, SIZE);
         if (n <= 0) break;
         for (int off = 0; off + 8 <= n;) {
             uint16_t reclen;
@@ -1053,6 +1058,7 @@ int plat_dir_list(const char *path, void (*fn)(void *ctx, const char *name, int 
             fn(ctx, name, is_dir, size);
         }
     }
+    free(buf);
     close(fd);
     return 0;
 }

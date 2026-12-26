@@ -1,21 +1,24 @@
 // hid and ssl:s. hid presents player 1 as a docked Pro Controller (Npad style FullKey) once the game has activated
 // Npad and allows that style and npad id; the state comes from the host input sink (services_host.h: nothing pressed
 // by default). A host sampling thread writes the HID shared memory (0x40000 bytes) every 5 ms: the npad entry's
-// common LIFOs (full key with the controller state, the other styles empty), its six-axis LIFO at rest, and the
-// keyboard and mouse LIFOs once activated.
+// common LIFOs (full key with the controller state, the other styles empty), its six-axis LIFO (motion.c; at rest for a
+// controller without sensors), and the keyboard and mouse LIFOs once activated.
 //
 // Shared memory layout: Horizon's HidSharedMemory as libnx's hid.h describes it (npad entries of 0x5000 bytes from
 // 0x9a00; this SDK's npad reader uses the same bases: build/lifted/sdk f_700a908bf0). Recorded commands and replies:
 // build/live-linux/ipc_ref/services.md (hid, hid>IAppletResource, hid>IActiveVibrationDeviceList); command ids are
 // Horizon's public ones (switchbrew "HID services", "SSL services").
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "ipc.h"
+#include "motion.h"
 #include "quickmenu.h"
 #include "diag/diag.h"
 #include "services_host.h"
+#include "settings.h"
 
 static IpcObject *obj(const char *name, IpcHandler h) { return ipc_object_new(name, h, NULL, NULL); }
 
@@ -86,6 +89,9 @@ static struct {
     uint32_t ev_style[NPAD_COUNT];  // writable; AcquireNpadStyleSetUpdateEventHandle
     uint32_t style[NPAD_COUNT];     // what the shared memory shows now
     uint64_t sampling, ticks;
+    Motion motion;
+    uint64_t sampled;               // when the last tick was, ns
+    int told;                       // the log has said that the program reads the motion
     PlatThread *thread;
 } g_hid = {.supported_styles = 0x1f, .hold_type = 1};
 static RtShmem g_hid_shm = {HID_SHM_SIZE, NULL, 0, "hid", &g_hid.lock};
@@ -146,12 +152,21 @@ static uint64_t stick_buttons(const HostPad *p) {
     return b;
 }
 
+static int motion_on(void) {   // setting motion, live
+    static int on;
+    static uint32_t gen = ~0u;
+    const uint32_t g = settings_generation();
+    if (g != gen) on = strcmp(settings_get("motion", "on"), "off") != 0, gen = g;
+    return on;
+}
+
 static void hid_tick(uint64_t now) {
     HostPad pad;
     host_input_pad(0, &pad);
     host_input_script(0, &pad);   // FF_INPUT_SCRIPT presses on top
     diag_pad(&pad);               // diag: the capture shortcut (held together, hidden from the game)
-    quickmenu_filter(&pad);       // the quick menu (quickmenu.c): its combo and, while open, a neutral pad
+    const int menu = quickmenu_filter(&pad);   // the quick menu (quickmenu.c): its combo and, while open, a neutral pad
+    const int moves = motion_on();
     plat_mutex_lock(&g_hid.lock);
     uint8_t *shm = kern_shmem_ptr(&g_hid_shm);   // (under the lock: MapSharedMemory moves the contents with it held)
     if (!shm) {
@@ -160,6 +175,11 @@ static void hid_tick(uint64_t now) {
     }
     uint64_t n = ++g_hid.sampling;
     g_hid.ticks++;
+    const uint64_t since = g_hid.sampled ? now - g_hid.sampled : 5000000;
+    g_hid.sampled = now;
+    MotionState motion;
+    if (moves && pad.moves) motion_step(&g_hid.motion, pad.acc, pad.gyro, (float)since / 1e9f, menu, &motion);
+    else motion_none(&g_hid.motion, &motion);
     for (int i = 0; i < NPAD_COUNT; i++) {
         uint8_t *np = shm + OFF_NPAD + i * NPAD_SIZE;
         uint32_t style = wanted_style(i, &pad);
@@ -175,8 +195,10 @@ static void hid_tick(uint64_t now) {
         NpadState off = {n, 0, 0, 0, 0, 0, 0, 0};
         int active = style == STYLE_FULLKEY ? 0 : 2;
         for (int l = 0; l < 7; l++) lifo_push(np + NP_LIFO(l), l == active ? &on : &off, sizeof on, n, now);
-        SixAxisState s = {5000000, n, {0, 0, -1}, {0}, {0}, {1, 0, 0, 0, 1, 0, 0, 0, 1}, 1, 0};
-        SixAxisState s0 = {5000000, n, {0}, {0}, {0}, {0}, 0, 0};
+        SixAxisState s = {since, n, {0}, {0}, {0}, {0}, 1, 0};
+        SixAxisState s0 = {since, n, {0}, {0}, {0}, {0}, 0, 0};
+        _Static_assert(sizeof(MotionState) == offsetof(SixAxisState, attributes) - offsetof(SixAxisState, acc), "MotionState");
+        memcpy(s.acc, &motion, sizeof motion);
         for (int l = 0; l < 6; l++) {
             int live = style == STYLE_FULLKEY ? l == 0 : l == 2 || l == 3;
             lifo_push(np + NP_SIXAXIS(l), live ? &s : &s0, sizeof s, n, now);
@@ -252,7 +274,23 @@ static void hid_service(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
         return;
     case 21: set_flag(&g_hid.mouse_active); return;      // ActivateMouse
     case 31: set_flag(&g_hid.keyboard_active); return;   // ActivateKeyboard
-    case 68: case 82: case 83: case 85: ipc_out_u32(rs, 0); return;   // IsSixAxisSensorFusionEnabled, AtRest, ...
+    case 66: {   // StartSixAxisSensor(sensor {u8 style, npad id, which of its sensors, 0}, aruid; pid)
+        plat_mutex_lock(&g_hid.lock);
+        const int news = !g_hid.told;
+        g_hid.told = 1;
+        plat_mutex_unlock(&g_hid.lock);
+        if (news) rt_log("hid: the program reads the controller's motion (style %u)%s", ipc_u32(rq, 0) & 0xff,
+                         motion_on() ? "" : ", which the setting motion = off keeps still");
+        return;
+    }
+    case 82: {   // IsSixAxisSensorAtRest(sensor, aruid; pid)
+        plat_mutex_lock(&g_hid.lock);
+        const int still = motion_still(&g_hid.motion);
+        plat_mutex_unlock(&g_hid.lock);
+        ipc_out_u32(rs, (uint32_t)still);
+        return;
+    }
+    case 68: case 83: case 85: ipc_out_u32(rs, 0); return;   // IsSixAxisSensorFusionEnabled, ...
     case 71: case 74: { float v[2] = {0.03f, 0.4f}; ipc_out(rs, v, 8); return; }   // Get*Parameters
     case 77: ipc_out_u32(rs, 0); return;   // GetAccelerometerPlayMode
     case 80: ipc_out_u32(rs, 1); return;   // GetGyroscopeZeroDriftMode: standard
@@ -331,10 +369,10 @@ static void hid_service(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
     case 1003: ipc_out_u32(rs, 0); return;  // IsFirmwareUpdateNeededForNotification
     }
     // Commands with no output: Activate* (debug pad 1, touch screen 11, xpad 51, joy xpad 56, six-axis 60/61/63/64,
-    // gesture 91, 41 ReleaseXpadIdEventHandle, console six-axis 300-308, 310), Start/Stop six-axis 66/67, fusion and accelerometer settings
+    // gesture 91, 41 ReleaseXpadIdEventHandle, console six-axis 300-308, 310), StopSixAxisSensor 67, fusion and accelerometer settings
     // 69,70,72,73,75,76,78, gyroscope zero drift 79/81, 84, 86, 89, 107 DisconnectNpad, Npad assignment and modes
     // 122-128, 130, 132, 134-136, vibration 201, 204, 206, 207, 209, 210, 212, 401, 1000, 1002, 1004.
-    static const uint32_t ok[] = {1, 11, 26, 32, 41, 51, 56, 60, 61, 63, 64, 66, 67, 69, 70, 72, 73, 75, 76, 78, 79, 81, 84,
+    static const uint32_t ok[] = {1, 11, 26, 32, 41, 51, 56, 60, 61, 63, 64, 67, 69, 70, 72, 73, 75, 76, 78, 79, 81, 84,
                                   86, 89, 91, 107, 122, 123, 124, 125, 126, 127, 128, 130, 132, 134, 135, 136, 201,
                                   204, 206, 207, 209, 210, 212, 300, 301, 302, 303, 304, 305, 306, 307, 308, 310, 401,
                                   1000, 1002, 1004};

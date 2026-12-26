@@ -141,6 +141,9 @@ static const Item ITEMS[] = {
      "The counter's corner. While this menu covers the left side, a counter there moves to the right."},
     {TAB_OVERLAY, "Button icons", "button_icons", T_CHOICE, "ps4", V("ps4", "switch"), V("PlayStation", "Nintendo Switch"),
      1, 0, "The buttons the game shows in its menus and hints. PlayStation: as they are on this controller."},
+    {TAB_OVERLAY, "Motion controls", "motion", T_SWITCH, "on", NULL, NULL, 0, 0,
+     "The controller's motion sensors, for games that react to a shake or a turn. Off keeps the controller still for "
+     "the game."},
     // DIAGNOSTICS (rt/diag/diag.h: every diag_ key live; files go to the data folder, /data/FFRL00001 on the PS4)
     {TAB_DIAG, "Capture a frame", NULL, T_ACTION, "Capture", NULL, NULL, 0, A_CAPTURE,
      "Closes the menu and saves the next frame completely: its passes, draws, shaders and what it takes to replay "
@@ -525,7 +528,7 @@ static int pressed(uint64_t v, uint64_t bit, int k, uint64_t now) {
     return 0;
 }
 
-void quickmenu_filter(HostPad *pad) {
+int quickmenu_filter(HostPad *pad) {
     uint64_t now = plat_now_ns();
     uint64_t b = pad->buttons;
     plat_mutex_lock(&g_lock);
@@ -611,6 +614,7 @@ void quickmenu_filter(HostPad *pad) {
         pad->buttons = 0;
         pad->lx = pad->ly = pad->rx = pad->ry = 0;
     }
+    return hide;
 }
 
 // ---- the snapshot

@@ -70,7 +70,8 @@ keys. The package you build holds code and shaders made from your dump, so it's 
 | Boots, movies, saves, areas, battles, sound | yes |
 | Frame rate (v01.18, PS4 Pro with Boost Mode) | 30 fps in 40 of 62 ten-second samples of an 11-minute session; most of the others 24-29, with short dips in battles heavy on effects |
 | Frame rate (v01.20, the same console) | 30 fps in 32 of 54 ten-second samples of about 9 minutes of play, most of the others 24-29. Waiting for new pipelines took 0.8 s in all, 0.17 s at most (v01.18: 5.2 s, 3.2 s at most) |
-| v01.21 | draws the areas that were empty before; passes the PC tests, **not played on a console yet** |
+| Frame rate (v01.21, the same console) | 30 fps in 256 of 337 seconds of a short session, three minutes of it on one view. No shader was missing; waiting for new pipelines took 1.2 s in all, 0.2 s at most |
+| v01.23 | passes the PC tests, **not played on a console yet** |
 | Tested on | one PS4 Pro with GoldHEN; the launch-model PS4 has not been tested |
 
 ## Getting started
@@ -139,6 +140,7 @@ open. Settings are saved when the menu closes. Rows marked * apply at the next s
 | Overlay | Frame counter | **Off**, FPS, Detailed |
 | | Position | **Top left**, or any other corner |
 | | Button icons * | **PlayStation**, Nintendo Switch: the buttons the game shows in its menus |
+| | Motion controls | **On**, Off: whether the game gets the controller's motion |
 | Diagnostics | Capture a frame, record a CPU profile, thread report | saved in `/data/FFRL00001` |
 | | Freeze report, long-wait log, GPU timings, performance log and more | each with its own switch |
 | About | Build, game, CPU, GPU, shaders | and **Restore defaults** |
@@ -184,6 +186,10 @@ Its shaders aren't in your pack. Before v01.21 the tools covered the effects but
 On the title screen, open **Options** and pick *Text Language*. The game restarts itself to change it. This has only been
 tested on the PC so far: if the game just closes on your PS4, start it again and it comes up in the new language.
 
+**Are there motion controls?**
+Since v01.23 the DualShock 4's motion sensors reach the game, but the game doesn't seem to use them: none of its
+controller layouts has a motion input, and turning or shaking the controller changed nothing in the overworld.
+
 **Does it need a PS4 Pro?**
 Only a Pro has been tested. The CPU is the limit in busy scenes, so expect less from a launch-model PS4. On a Pro,
 turn on **Boost Mode** in the PS4's settings.
@@ -210,7 +216,7 @@ serve other Switch games.
 
 ## Good to know
 
-- v01.21 hasn't been played on a console yet (see [Status](#status)).
+- v01.23 hasn't been played on a console yet (see [Status](#status)).
 - The game keeps running while the quick menu is open.
 - There are no save states; save in the game.
 - A frame capture takes 200-600 MB. Turn off *Capture replay data* to save only the pictures and lists.

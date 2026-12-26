@@ -27,6 +27,10 @@ WEAK void host_input_pad(int index, HostPad *out) {
 WEAK int host_input_confirm_is_circle(void) { return -1; }
 
 // ---- scripted input (FF_INPUT_SCRIPT), for every platform; see services_host.h for the format.
+#define PAD_SHAKE (1ull << 53)
+#define PAD_TURN_L (1ull << 54)
+#define PAD_TURN_R (1ull << 55)
+#define PAD_MOTION (PAD_SHAKE | PAD_TURN_L | PAD_TURN_R)
 #define SCRIPT_MAX 512
 typedef struct {
     double start, end, period, hold;   // end 0: one press; else a press every period from start to end
@@ -57,6 +61,7 @@ static const struct { const char *name; uint64_t bit; int stick; int32_t x, y; }
     {"MENU", PAD_MENU_TOGGLE, 0, 0, 0}, {"MENU_UP", PAD_MENU_UP, 0, 0, 0}, {"MENU_DOWN", PAD_MENU_DOWN, 0, 0, 0},
     {"MENU_LEFT", PAD_MENU_LEFT, 0, 0, 0}, {"MENU_RIGHT", PAD_MENU_RIGHT, 0, 0, 0}, {"MENU_OK", PAD_MENU_OK, 0, 0, 0},
     {"MENU_BACK", PAD_MENU_BACK, 0, 0, 0}, {"MENU_L1", PAD_MENU_L1, 0, 0, 0}, {"MENU_R1", PAD_MENU_R1, 0, 0, 0},
+    {"SHAKE", PAD_SHAKE, 0, 0, 0}, {"TURNL", PAD_TURN_L, 0, 0, 0}, {"TURNR", PAD_TURN_R, 0, 0, 0},
     {"CAPTURE", 1ull << 52, 0, 0, 0},   // diag: a frame capture (diag/diag.h PAD_DIAG_CAPTURE; never passed to the game)
 };
 
@@ -160,8 +165,10 @@ void host_input_script(int index, HostPad *pad) {
         if (g_script.state < 0) return;
     }
     double t = (plat_now_ns() - g_script.t0) / 1e9;
+    uint64_t moves = 0;   // the motion the script has, now or at another time
     for (int i = 0; i < g_script.n; i++) {
         ScriptPress *p = &g_script.p[i];
+        moves |= p->buttons & PAD_MOTION;
         if (t < p->start) continue;
         int64_t k = 0;
         double from = p->start;
@@ -179,6 +186,14 @@ void host_input_script(int index, HostPad *pad) {
         if (p->ry) pad->ry = p->ry;
         if (__atomic_exchange_n(&g_script.last_edge[i], k, __ATOMIC_RELAXED) != k)
             rt_log("input: script press \"%s\" at %.2f s", p->text, t);
+    }
+    if (moves) {   // lying flat, shaken five times a second with 3 g and half a turn a second, or turned by 45 degrees a second
+        const float s = pad->buttons & PAD_SHAKE ? sinf((float)(t * 5 - floor(t * 5)) * 6.2831853f) : 0;
+        pad->moves = 1;
+        pad->acc[0] = 0, pad->acc[1] = -1.5f * s, pad->acc[2] = -1 + 3 * s;
+        pad->gyro[0] = .5f * s, pad->gyro[1] = 0;
+        pad->gyro[2] = pad->buttons & PAD_TURN_L ? .125f : pad->buttons & PAD_TURN_R ? -.125f : 0;
+        pad->buttons &= ~PAD_MOTION;
     }
 }
 

@@ -13,6 +13,7 @@
 //   sharpness        off | 0.0 .. 2.0 (RCAS stops, 0 = strongest; with upscaler fsr1)   [fsr1.c, live]
 //   fps_cap          30 | 60 | unlocked                          [overlay.c present pacing, live]
 //   vsync            on | off (PS4: FIFO / IMMEDIATE swapchain)  [gfx_platform_ps4.c, restart]
+//   motion           on | off: the game gets the controller's motion   [services_hid.c, live]
 //   menu_combo       buttons joined by '+' (L3+R3 default), or off   [quickmenu.c, live]
 //   render_mode      docked | handheld                           [performance work, see quickmenu.c's table]
 //   gfx_preset       quality | balanced | performance | ultra_performance

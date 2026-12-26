@@ -132,6 +132,26 @@ Run tests/check_sprite_replay.py and tests/check_replay_fastpaths.py under WSL. 
 * An image made for a copy or clear was recorded inside an open render pass (illegal in Vulkan; earlier only on first use). tex_get now ends the pass before making an image.
 * Other direct memory per allocation: RADV on the PS4 adds a 64 KiB tail (PS4_TAIL, ac_ps4_drm.c) and 16 KiB rounding to every vkAllocateMemory, and the back end makes one allocation per image (about 1,100 to 2,000 images), so 70 to 130 MiB is padding. Sub-allocating images from large blocks is the next memory step. Read the 01.16 console `mem:` lines first: 4608 MiB minus guest "taken" minus "largest free block" approximates the driver's share.
 
+## FF live 01.23: motion controls (26 December 2026)
+
+Motion controls did nothing: the runtime always told the game that the controller lies still.
+
+* rt/motion.c makes a Switch controller's motion from the DualShock 4's accelerometer and gyroscope: acceleration, turns a second, the angles added up and the direction. host_input_ps4.c turns the axes and units, services_hid.c puts the state into the hid shared memory every 5 ms. While the quick menu is open the game sees a controller that keeps still. Setting motion = on | off (quick menu, Overlay, "Motion controls"; live).
+* ScePadData has the acceleration first, then the angular velocity. The kit's orbis/_types/pad.h names the two the other way round, and so did this runtime; OpenOrbis's current header and shadPS4 agree on the order used now. Unproven on a console: the log's first "pad: motion:" line must say about 0 1 0 g for a controller that lies flat.
+* The game itself does not seem to use motion. Unreal starts the sensors ("hid: the program reads the controller's motion"), but none of the game's input mapping contexts (IMC_*, for map, battle, menus, race and events) has a tilt, rotation rate, gravity or acceleration key. In a PC run in the overworld, 4 s of turning to the left, of shaking and of turning to the right left the picture as it was.
+* FF_INPUT_SCRIPT knows SHAKE, TURNL and TURNR for tests on the PC.
+* Shader pack, pipeline lists and driver cache are those of 01.22.
+
+## FF live 01.22: the ground's pipelines (26 December 2026)
+
+Evidence: the first console log of 01.21, 346 s long, three minutes of it one standing view. It ran at 30 fps in 256 of 337 seconds, with no memory shortage and no missing shader. The restart after a language change is not in it, so that is still untested on the console. 01.22 was not released on its own.
+
+* What still made it stutter: the replay thread stood still 12 times for a new pipeline, 1.18 s in all, 195 ms at most. All 463 pipelines of the session are now in the list made at the start (737 in all).
+* The table of pipelines made ahead has 10,862 entries now, with the 452 base passes of the ground (FLandscapeTileVertexFactory). The tool that made it is not in this repository; tools/ffrs_library.py leaves the ground's out, so they come from your own sessions.
+* A material that blends is drawn in the solid pass where its pixel shader writes more than one colour: 16 of 16 recorded ones, against 119 of 119 with one colour that blend. The list of ffrs_library.py has some with the blended state, which are never used.
+* FF_GFX_D24=0 gives a PC run the console's depth formats, so its history can be compared with the lists directly.
+* rt/platform_ps4.c plat_dir_list: a folder listed inside another listing overwrote its buffer, so deleting nested save folders could leave files behind. Each call has its own buffer now.
+
 ## FF live 01.21: empty overworld, language change, menu click (26 December 2026)
 
 Evidence: the 01.20 console log and three frame captures. Checked on the PC only; no 01.21 console log exists yet. The 01.20 log has about 9 minutes of play (the rest of its 10 h 41 min stands still on one screen): 30 fps in 32 of 54 ten-second samples, 24 to 29 in 17. The replay thread waited 0.76 s in all for new pipelines, 166 ms at most, against 5.2 s and 3.2 s with 01.18.

@@ -55,8 +55,8 @@ typedef struct {
 } QmView;
 
 // The hid sampling thread, after host_input_pad / host_input_script: handles the combo and the menu's controls and,
-// while the menu is open (or its buttons are still held), leaves `pad` neutral.
-void quickmenu_filter(HostPad *pad);
+// while the menu is open (or its buttons are still held), leaves `pad` neutral and returns 1.
+int quickmenu_filter(HostPad *pad);
 // A snapshot for drawing (any thread). Returns 1 when there is something to draw (the panel or the note).
 int quickmenu_view(QmView *out);
 int quickmenu_is_open(void);

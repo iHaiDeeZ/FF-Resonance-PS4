@@ -11,6 +11,7 @@
 // or Plus (the right half) with FF_PAD_TOUCH=split; libScePad does not report Share to games (the system owns it).
 // L3+R3 together (setting menu_combo) open the quick menu (rt/quickmenu.c, called by services_hid.c after this): while
 // it is open the game sees nothing pressed; Cross / Circle there follow the same layout (confirm = A).
+// Motion: its accelerometer and gyroscope, turned to the Switch's axes and units (motion.c makes the rest of them).
 // Sticks: radial dead zone of FF_PAD_DEADZONE percent (default the pad's own, else 10), rescaled to -32767..32767
 // with up and right positive.
 //
@@ -37,7 +38,7 @@ typedef struct {
     uint8_t lx, ly, rx, ry;
     uint8_t l2, r2;
     uint16_t padding;
-    float quat[4], vel[3], acc[3];
+    float quat[4], acc[3], vel[3];   // vel: angular, rad/s
     struct {
         uint8_t fingers;
         uint8_t pad1[3];
@@ -64,6 +65,7 @@ int32_t scePadOpen(int32_t user, int32_t type, int32_t index, void *param);
 int32_t scePadClose(int32_t handle);
 int32_t scePadReadState(int32_t handle, PadData *data);
 int32_t scePadGetControllerInformation(int32_t handle, PadInfo *info);
+int32_t scePadSetMotionSensorState(int32_t handle, uint8_t on);
 int32_t sceUserServiceInitialize(void *params);
 int32_t sceUserServiceGetInitialUser(int32_t *user);
 int32_t sceSystemServiceParamGetInt(int32_t id, int32_t *value);
@@ -88,6 +90,7 @@ static struct {
     int trigger;
     uint16_t touch_w;
     int logged_disconnect;
+    int logged_motion;      // the log has its first motion
 } g_pad = {.handle = -1};
 
 static int env_int(const char *name, int def) {
@@ -163,6 +166,8 @@ static void pad_open(void) {
         if (info.touch_w) g_pad.touch_w = info.touch_w;
     }
     g_pad.handle = h;
+    const int32_t motion = scePadSetMotionSensorState(h, 1);
+    if (motion) rt_log("pad: scePadSetMotionSensorState: %#x", (unsigned)motion);
     rt_log("pad: DS4 open for user %#x (handle %d, dead zones %.0f%%/%.0f%%, touchpad %u wide, %s)", (unsigned)user,
            h, g_pad.dz_l * 100, g_pad.dz_r * 100, g_pad.touch_w, info.connected ? "connected" : "not connected yet");
 }
@@ -189,6 +194,20 @@ static void stick(uint8_t x8, uint8_t y8, float dz, int32_t *ox, int32_t *oy) {
     y = y > 1.f ? 1.f : y < -1.f ? -1.f : y;
     *ox = (int32_t)(x * 32767.f);
     *oy = (int32_t)(y * 32767.f);
+}
+
+// The DS4's axes are x to the right, y out of its face, z towards the player, and its accelerometer says 1 g upwards while
+// it lies flat; motion.h has the program's. A controller without sensors says 0 g.
+static void motion(const PadData *d, HostPad *out) {
+    if (!d->acc[0] && !d->acc[1] && !d->acc[2]) return;
+    const float turns = 1 / 6.28318530718f;
+    out->moves = 1;
+    out->acc[0] = -d->acc[0], out->acc[1] = d->acc[2], out->acc[2] = -d->acc[1];
+    out->gyro[0] = d->vel[0] * turns, out->gyro[1] = -d->vel[2] * turns, out->gyro[2] = d->vel[1] * turns;
+    if (g_pad.logged_motion) return;
+    g_pad.logged_motion = 1;
+    rt_log("pad: motion: %.3f %.3f %.3f g (flat: 0 1 0), %.3f %.3f %.3f rad/s", d->acc[0], d->acc[1], d->acc[2], d->vel[0],
+           d->vel[1], d->vel[2]);
 }
 
 void host_input_pad(int index, HostPad *out) {
@@ -238,5 +257,6 @@ void host_input_pad(int index, HostPad *out) {
     out->buttons = o;
     stick(d.lx, d.ly, g_pad.dz_l, &out->lx, &out->ly);
     stick(d.rx, d.ry, g_pad.dz_r, &out->rx, &out->ry);
+    motion(&d, out);
 }
 #endif   // PS4

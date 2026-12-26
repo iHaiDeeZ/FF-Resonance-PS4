@@ -28,6 +28,8 @@ typedef struct {
     int connected;            // 0: the npad reads as disconnected
     uint64_t buttons;         // PAD_* bits
     int32_t lx, ly, rx, ry;   // sticks, -32767..32767 (up and right positive)
+    int moves;                // it has motion sensors, and they say:
+    float acc[3], gyro[3];    // (axes and units: motion.h)
 } HostPad;
 // The state of controller `index` (0 = player 1) now. Called from the hid sampling thread every tick.
 void host_input_pad(int index, HostPad *out);
@@ -39,6 +41,8 @@ void host_input_pad(int index, HostPad *out);
 // buttons: names joined by '+': A B X Y L R ZL ZR PLUS(START) MINUS(SELECT) UP DOWN LEFT RIGHT LS RS (stick clicks),
 // LUP LDOWN LLEFT LRIGHT RUP RDOWN RLEFT RRIGHT (full stick deflection), and the quick menu's own MENU (open / close)
 // MENU_UP MENU_DOWN MENU_LEFT MENU_RIGHT MENU_OK MENU_BACK MENU_L1 MENU_R1 (rt/quickmenu.c; the game never sees them).
+// SHAKE, TURNL, TURNR: the controller is shaken up and down, or turned left or right on the table by 45 degrees a second,
+// for as long as the entry holds.
 // Example: "50:A:0.2,60-120/4:A,70:DOWN,80:MENU,81:MENU_DOWN".
 void host_input_script(int index, HostPad *pad);
 // Which DS4 button is A (the quick menu's hints): 1 Circle, 0 Cross, -1 no DS4 (the weak default: Switch names).
