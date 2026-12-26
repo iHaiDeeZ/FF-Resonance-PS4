@@ -139,6 +139,8 @@ static const Item ITEMS[] = {
     {TAB_OVERLAY, "Position", "fps_position", T_CHOICE, "top_left", V("top_left", "top_right", "bottom_left", "bottom_right"),
      V("Top left", "Top right", "Bottom left", "Bottom right"), 0, 0,
      "The counter's corner. While this menu covers the left side, a counter there moves to the right."},
+    {TAB_OVERLAY, "Button icons", "button_icons", T_CHOICE, "ps4", V("ps4", "switch"), V("PlayStation", "Nintendo Switch"),
+     1, 0, "The buttons the game shows in its menus and hints. PlayStation: as they are on this controller."},
     // DIAGNOSTICS (rt/diag/diag.h: every diag_ key live; files go to the data folder, /data/FFRL00001 on the PS4)
     {TAB_DIAG, "Capture a frame", NULL, T_ACTION, "Capture", NULL, NULL, 0, A_CAPTURE,
      "Closes the menu and saves the next frame completely: its passes, draws, shaders and what it takes to replay "

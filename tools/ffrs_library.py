@@ -11,6 +11,8 @@ records and pipeline recipes of effects nobody has cast yet, in the forms the po
   python tools/ffrs_library.py list OUT.tsv [--types]      every shader: library, number, stage, code hash, shared memory
                                                            bytes (nx2jaguar_ahead.py --index)
   python tools/ffrs_library.py records OUT [--set battle]  miss records (make_shader_pack.py misses OUT --jobs 5, then prune, pack)
+                                                           (--set world: ground, buildings, props, light and screen materials
+                                                           of every map; without --set: the effects and the world)
   python tools/ffrs_library.py prune CACHE                 takes out what was translated under answers nobody can know
   python tools/ffrs_library.py --pack PACK recipes OUT.nxj [--set battle]    recipes for those shaders (in the pack only)
 
@@ -22,7 +24,11 @@ fixed per vertex factory (vertex layout) and per pass and blend mode (targets, b
 pipelines the console recorded, never invented: a vertex factory or a pass without a recorded pipeline is left out.
 How a key is derived. Of the answers in a shader's key, the console's records show only fixed ones for these shaders:
 queried texture slots are buffers, vertex attributes are floats but for the bone indices, colour outputs are floats, a
-Niagara simulation's three images are its Int, Float and count buffers. `validate` recomputes every recorded key.
+Niagara simulation's three images are its Int, Float and count buffers; a landscape's vertex numbers are integers. `validate`
+recomputes every recorded key.
+The world (--set world). A map draws its static, instanced, spline, skinned and landscape meshes with the materials its
+packages name, in the passes below; the console records nothing of a material before its vertex shader is there, so a pack
+made from records alone leaves whole areas empty (01.20: the overworld).
 """
 import argparse
 import collections
@@ -166,6 +172,17 @@ SETS = {   # by the folder of the Niagara system
     "event": ("Effect/07_EV/", "Sequencer/Event/")}
 
 
+WORLD = "world"
+WORLD_FACTORIES = ("FLocalVertexFactory", "FInstancedStaticMeshVertexFactory", "FLandscapeVertexFactory", "FLandscapeTileVertexFactory",
+                   "FSplineMeshVertexFactory", "TGPUSkinVertexFactoryDefault", "TGPUSkinVertexFactoryUnlimited",
+                   "FGeometryCollectionVertexFactory", "FGeometryCacheVertexVertexFactory")
+ENGINE_MATERIALS = ("WorldGridMaterial", "DefaultMaterial")   # stand in for solid materials in the depth and shadow passes
+# material shaders without a vertex factory, and what a landscape needs
+SCREEN_TYPES = ("FLightFunctionPS", "FTranslucentLightingInjectPS", "FPostProcessMaterialPS", "FDeferredDecalPS", "FDeferredDecalEmissivePS",
+                "FVolumetricFogLightFunctionPS", "FBuildLandscapeTileDataCS", "TSlateMaterialShaderPSDefault",
+                "TSlateMaterialShaderPSBorder", "TSlateMaterialShaderPSGrayscaleFont", "TSlateMaterialShaderPSRoundedBox")
+
+
 class Index:
     def __init__(self, work):
         p = os.path.join(work, "index.pkl")
@@ -240,6 +257,35 @@ class Index:
                             out[m, h, FACTORY[kind]].add(ns)
         return out
 
+    def world_materials(self):
+        """The materials of every map: what the levels reach through their packages, and what any other package outside
+        the effects names (meshes and blueprints the game loads by name). Landscapes are their level's own."""
+        rel = lambda p: self.path.get(p, "?").split("/Content/")[-1]
+        levels = [p for p, f in self.path.items() if f.endswith(".umap")]
+        out, seen, todo = {p for p in levels if p in self.maps}, set(levels), list(levels)
+        while todo:
+            for q in self.imports.get(todo.pop(), ()):
+                if q not in seen and q not in self.render:
+                    seen.add(q)
+                    if self.material(q):
+                        out.add(q)
+                    else:
+                        todo.append(q)
+        for p, imported in self.imports.items():
+            if p not in self.render and not self.material(p) and not rel(p).startswith("Effect/"):
+                out |= {q for q in imported if self.material(q)}
+        return out | {p for p in self.path if self.name(p) in ENGINE_MATERIALS}
+
+    def world_uses(self):
+        """{(map, vertex factory): material packages}"""
+        out = collections.defaultdict(set)
+        for m in self.world_materials():
+            for h in self.maps.get(m if m in self.maps else self.map_of(m), ()):
+                for vf in WORLD_FACTORIES:
+                    if (h, vf) in self.mesh:
+                        out[h, vf].add(m)
+        return out
+
     def simulations(self, systems):
         """{code hash of a Niagara GPU simulation: systems}"""
         out = collections.defaultdict(set)
@@ -271,6 +317,46 @@ def passes(e):
     return out
 
 
+POLICIES = (NOLM, VOLUME, "TDistanceFieldShadowsAndLightMapPolicyHQ", "TLightMapPolicyHQ")   # of the light: all the console used
+
+
+def world_passes(e, vf):
+    """The passes a mesh of a map draws in: [(pass, vertex shader, pixel shader or None)]"""
+    solid = "DepthPipeline" in e or "DepthNoPixelPipeline" in e or "Landscape" in vf   # (landscapes: the engine's depth shaders)
+    out = []
+    for policy in POLICIES:
+        vs, ps = e.get(("TBasePassVS" + policy, 0)), e.get(("TBasePassPS" + policy, 0))
+        if vs and ps:
+            out.append(("base solid" if solid else "base blend", vs, ps))
+    if solid:
+        for name, pipe in (("velocity", "VelocityPipeline"), ("depth", "DepthPipeline"), ("depth", "DepthNoPixelPipeline"),
+                           ("depth", "DepthPosOnlyNoPixelPipeline")):
+            st = e.get(pipe)
+            if st and st[0]:
+                out.append((name, st[0], st[3]))
+        for a, b in (("OutputDepth", "NonPerspectiveCorrect"), ("PerspectiveCorrect", "PerspectiveCorrect")):
+            ps = e.get(("TShadowDepthPSPixelShadowDepth_" + b, 0))
+            for only in ("", "PositionOnly"):   # (positions only: solid materials, without a pixel shader)
+                vs = e.get(("TShadowDepthVSVertexShadowDepth_" + a + only, 0))
+                if vs and (ps or only):
+                    out.append(("shadow", vs, None if only else ps))
+    return out
+
+
+def world_shaders(ix):
+    """{code hash: vertex factories} of everything the maps draw with"""
+    out = collections.defaultdict(set)
+    for h, vf in ix.world_uses():
+        for _, vs, ps in world_passes(ix.mesh[h, vf], vf):
+            out[vs].add(vf)
+            if ps:
+                out[ps].add(vf)
+    for h, s in ix.shaders.items():
+        if s[3][0] in SCREEN_TYPES:
+            out[h]
+    return out
+
+
 # ---------------------------------------------------------------- answers, keys, records
 BUFFER, UINT = 3, 2
 R32F, R32U, R32I = 10, 11, 12
@@ -287,6 +373,12 @@ def answers(shader, factories=()):
             a[32 + i], a[64 + i] = BUFFER, f
     if freq == 0 and any("GPUSkin" in v for v in factories):
         a[96 + 3] = a[96 + 14] = UINT   # bone indices, and those of the extra influences
+    if freq == 0 and any(v in ("FLandscapeVertexFactory", "FLandscapeTileVertexFactory") for v in factories):
+        a[96] = UINT                    # the vertex's place in its section
+        if "FLandscapeTileVertexFactory" in factories:
+            a[97] = UINT                # the tile
+    if types[0] == "FBuildLandscapeTileDataCS":
+        a[32], a[64] = BUFFER, R32U
     a[136:140] = struct.pack("<I", shared)
     return bytes(a)
 
@@ -413,10 +505,12 @@ def pass_of(ix, vh, ph):
 
 
 class Templates:
-    """The two parts of a pipeline's state, from recorded pipelines. more than one candidate: the most frequent."""
+    """The two parts of a pipeline's state, from recorded pipelines. more than one candidate: the most frequent.
+    The vertex layout follows from the vertex factory and the attributes the vertex shader reads (its use mask)."""
 
-    def __init__(self, ix, recipes, table):
-        self.vertex = collections.defaultdict(collections.Counter)   # vertex factory
+    def __init__(self, ix, recipes, table, attributes):
+        self.attributes = attributes                                 # function: code hash of a vertex shader -> mask
+        self.vertex = collections.defaultdict(collections.Counter)   # (vertex factory, attributes)
         self.target = collections.defaultdict(collections.Counter)   # (pass, blend mode, first colour format)
         self.known = []                                              # (recipe, (map, vf) candidates, pass, vs hash, ps hash)
         for r in recipes:
@@ -434,14 +528,15 @@ class Templates:
 
     def count(self, known, n):
         """Adds (n 1) or takes back (n -1) what a recorded pipeline teaches"""
-        r, both, name, _, _ = known
+        r, both, name, vh, _ = known
         v, t = split(r[STATE:])
         fmt, = struct.unpack_from("<i", t)
         ncolor, = struct.unpack_from("<I", t, 40)
         batched, = struct.unpack_from("<I", t, 76)
         if name == "base":
             name = "base solid" if ncolor > 1 else "base blend"
-        rows = [(self.vertex, vf, v) for vf in {b[1] for b in both}]
+        at = self.attributes(vh)
+        rows = [(self.vertex, (vf, at), v) for vf in {b[1] for b in both}]
         if not batched and (name != "depth" or not ncolor):
             rows.append((self.target, (name, struct.unpack_from("<3I", t, 796) if name == "base blend" else None, fmt), t))
         for table, key, x in rows:
@@ -454,11 +549,17 @@ class Templates:
     BLENDS = {2: (1, 6, 7), 3: (1, 1, 1), 4: (1, 4, 0)}   # EBlendMode: {on, source, destination factor} of the colour
     FORMATS = (97, 122)   # RGBA16F (after depth of field, the material's default), B10G11R11 (the scene's)
 
-    def states(self, vf, name, blend, before_dof):
+    # positions from a stream, all else fetched by the shader: one layout for all of these
+    FETCHING = ("FSplineMeshVertexFactory", "FGeometryCollectionVertexFactory", "FGeometryCacheVertexVertexFactory",
+                "FInstancedStaticMeshVertexFactory", "FLocalVertexFactory")
+
+    def states(self, vf, vs, name, blend, before_dof):
         """[state]: the likeliest first"""
-        if vf not in self.vertex:
+        at = self.attributes(vs)
+        k = next((f for f in (vf,) + (self.FETCHING[-1:] if vf in self.FETCHING else ()) if (f, at) in self.vertex), None)
+        if not k:
             return []
-        v = self.vertex[vf].most_common(1)[0][0]
+        v = self.vertex[k, at].most_common(1)[0][0]
         if name == "base blend":
             b = self.BLENDS.get(blend)
             fmts = self.FORMATS[::-1] if before_dof else self.FORMATS
@@ -476,6 +577,24 @@ class Templates:
 
 def recipe(vs, ps, state):
     return struct.pack("<4I", MAGIC, SIZE, 0, ps is not None) + bytes.fromhex(vs) + (bytes.fromhex(ps) if ps else bytes(32)) + state
+
+
+def effect_sets(chosen):
+    """(sets of effects or None: all, whether the world is wanted)"""
+    if chosen is None:
+        return None, True
+    return [s for s in chosen if s != WORLD], WORLD in chosen
+
+
+def world_pipelines(ix):
+    """as effect_pipelines, for the maps' meshes: those of the most materials first"""
+    out = {}
+    for (h, vf), ms in ix.world_uses().items():
+        blend = next((b for b in map(ix.blend_of, sorted(ms)) if b is not None), None)
+        for name, vs, ps in world_passes(ix.mesh[h, vf], vf):
+            out.setdefault((name, vs, ps, vf, 2 if blend is None and name == "base blend" else blend if name == "base blend" else None,
+                            False), set()).update(ms)
+    return [k + (v,) for k, v in sorted(out.items(), key=lambda x: (-len(x[1]), str(x[0])))]
 
 
 def effect_pipelines(ix, systems):
@@ -525,8 +644,9 @@ def cmd_list(a):
 def cmd_records(a):
     ix = Index(a.work)
     xid = bytes.fromhex(sp.read(os.path.join(a.cache, "xlate.id"), "r").strip())
-    systems = ix.systems(a.set)
-    want = {}
+    sets, world = effect_sets(a.set)
+    systems = ix.systems(sets)
+    want = {h: set(v) for h, v in world_shaders(ix).items()} if world else {}
     for name, vs, ps, vf, *_ in effect_pipelines(ix, systems):
         want.setdefault(vs, set()).add(vf)
         if ps:
@@ -536,7 +656,7 @@ def cmd_records(a):
     todo = {h: v for h, v in want.items() if not os.path.exists(
         os.path.join(a.cache, "use", hashlib.sha256(b"FFSU" + xid + bytes.fromhex(h)).hexdigest() + ".use"))}
     n = collections.Counter(ix.shaders[h][2] for h in todo)
-    print(f"{len(systems)} Niagara systems use {len(want)} shaders; {len(todo)} are not in {a.cache} "
+    print(f"{len(systems)} Niagara systems{' and the maps' if world else ''} use {len(want)} shaders; {len(todo)} are not in {a.cache} "
           f"({n[0]} vertex, {n[3]} pixel, {n[5]} compute)")
     os.makedirs(os.path.join(a.out, "code"), exist_ok=True)
     for h, sh in read_shaders(fa.Archive(a.title, a.work), ix, todo).items():
@@ -567,6 +687,13 @@ def cmd_prune(a):
     print(f"{a.cache}: {n} shaders taken out")
 
 
+def attribute_mask(uses, xid):
+    def mask(h):
+        m = uses.get(hashlib.sha256(b"FFSU" + xid + bytes.fromhex(h)).digest())
+        return m[2] if m else None
+    return mask
+
+
 def final(ix, xid, uses, keys, h, factories):
     """The key of a shader under the derived answers, None when the pack lacks it"""
     m = uses.get(hashlib.sha256(b"FFSU" + xid + bytes.fromhex(h)).digest())
@@ -576,15 +703,15 @@ def final(ix, xid, uses, keys, h, factories):
     return k if k in keys else None
 
 
-def derive(ix, a, xid, uses, keys, systems, templates):
+def derive(ix, a, xid, uses, keys, pipelines, templates):
     """{recipe: (rank, pass)}; rank 0 the likeliest state of its shaders"""
     out, lost = {}, collections.Counter()
-    for name, vs, ps, vf, blend, before, ns in effect_pipelines(ix, systems):
+    for name, vs, ps, vf, blend, before, ns in pipelines:
         kv, kp = final(ix, xid, uses, keys, vs, {vf}), final(ix, xid, uses, keys, ps, ()) if ps else None
         if not kv or ps and not kp:
             lost["shader not in the pack"] += 1
             continue
-        st = templates.states(vf, name, blend, before)
+        st = templates.states(vf, vs, name, blend, before)
         if not st:
             lost[f"no recorded state: {name}, {vf}, {fa.BLEND[blend] if blend is not None else ''}"] += 1
         for i, s in enumerate(st):
@@ -608,10 +735,12 @@ def cmd_recipes(a):
     xid, uses, keys = inputs(a)
     table = key_table(ix, uses, keys, xid, a.records)
     known = read_recipes(a.known)
-    t = Templates(ix, known, table)
-    made, lost = derive(ix, a, xid, uses, keys, ix.systems(a.set), t)
+    t = Templates(ix, known, table, attribute_mask(uses, xid))
+    sets, world = effect_sets(a.set)
+    systems = ix.systems(sets)
+    made, lost = derive(ix, a, xid, uses, keys, (world_pipelines(ix) if world else []) + effect_pipelines(ix, systems), t)
     if a.simulations:
-        made.update(compute_recipes(ix, xid, uses, keys, ix.systems(a.set)))
+        made.update(compute_recipes(ix, xid, uses, keys, systems))
     have = set(known) | {r[:48] + b"\1" + r[49:] for r in known if r[8]}
     rows = [r for r, (i, _) in sorted(made.items(), key=lambda x: x[1][0]) if i < a.states and r not in have]
     n = collections.Counter((made[r][1], made[r][0]) for r in rows)
@@ -662,12 +791,12 @@ def cmd_validate(a):
     # 3. pipelines
     table = key_table(ix, uses, keys, xid, a.records)
     known = read_recipes(a.known)
-    t = Templates(ix, known, table)
+    t = Templates(ix, known, table, attribute_mask(uses, xid))
     mesh = [k for k in t.known]
     print(f"recorded pipelines: {len(known)}; {len(mesh)} draw with a material: in every one the vertex and the pixel shader "
           "are of the same shader map and vertex factory (the others are full-screen, light, UI and compute shaders)")
-    for vf, v in sorted(t.vertex.items()):
-        print(f"  vertex layouts recorded with {vf}: {', '.join(str(n) for _, n in v.most_common())}")
+    for (vf, at), v in sorted(t.vertex.items()):
+        print(f"  vertex layouts recorded with {vf}, attributes {at:#x}: {', '.join(str(n) for _, n in v.most_common())}")
     # a recorded pipeline must not teach its own state: each is derived from the templates of all the others
     plan, rank = collections.defaultdict(list), collections.Counter()
     for name, vs, ps, vf, blend, before, _ in effect_pipelines(ix, ix.systems(None)):
@@ -677,7 +806,7 @@ def cmd_validate(a):
     for k in nia:
         r, both, pname, vh, ph = k
         t.count(k, -1)
-        states = [t.states(*p) for p in plan.get((vh, ph), ())]
+        states = [t.states(p[0], vh, *p[1:]) for p in plan.get((vh, ph), ())]
         t.count(k, 1)
         at = min((s.index(r[STATE:]) for s in states if r[STATE:] in s), default=None)
         rank["pair"] += bool(states)
@@ -693,6 +822,26 @@ def cmd_validate(a):
     print(f"Niagara pipelines recorded: {len(nia)}; {rank['pair']} have their shader pair derived; with the others' states, "
           f"{rank[0] + rank[1]} are derived with every field equal ({rank[0]} as the first state, {rank[1]} as the second)")
     print("fields of the first state equal: " + ", ".join(f"{f} {fields[f]}/{rank['pair']}" for f in FIELDS))
+    # 4. the same for the maps' meshes: is every recorded pair among those derived, and with that state?
+    plan, n, lost = collections.defaultdict(list), collections.Counter(), collections.Counter()
+    for name, vs, ps, vf, blend, before, _ in world_pipelines(ix):
+        plan[vs, ps].append((vf, name, blend, before))
+    for k in mesh:
+        r, both, pname, vh, ph = k
+        if any("Niagara" in b[1] for b in both):
+            continue
+        n["recorded"] += 1
+        ps = plan.get((vh, ph))
+        n["pair derived"] += bool(ps)
+        t.count(k, -1)
+        n["state derived"] += any(r[STATE:] in t.states(p[0], vh, *p[1:]) for p in ps or ())
+        t.count(k, 1)
+        if not ps:
+            lost[pname, ix.shaders[ph][3][0] if ph else "no pixel shader", sorted(b[1] for b in both)[0]] += 1
+    print(f"the maps' pipelines recorded: {n['recorded']}; {n['pair derived']} have their shader pair derived, {n['state derived']} "
+          "every field of their state")
+    for k, v in lost.most_common():
+        print(f"  pair not derived: {v}", *k)
 
 
 def cmd_report(a):
@@ -731,7 +880,7 @@ def main():
     for c in ("records", "recipes"):
         p = sub.add_parser(c)
         p.add_argument("out")
-        p.add_argument("--set", action="append", choices=sorted(SETS), help="which effects (default: all; may be given again)")
+        p.add_argument("--set", action="append", choices=sorted(SETS) + [WORLD], help="which effects, or the maps (default: all; may be given again)")
         if c == "records":
             p.add_argument("--cache", default=os.path.join(ROOT, "build", "shader-cache"))
         else:

@@ -81,6 +81,7 @@ static struct {
     int handle;             // < 0: not open
     uint64_t next_try_ns;
     int circle_confirms;    // 1: Circle = A
+    int unknown;            // the console did not say which confirms: ask again
     int touch_split;
     int dz_percent;         // < 0: the pad's own
     float dz_l, dz_r;       // dead zones as a fraction of full deflection
@@ -102,6 +103,7 @@ static void pad_config(void) {
         int32_t v = 1;
         int32_t r = sceSystemServiceParamGetInt(SYSTEM_PARAM_ENTER_BUTTON_ASSIGN, &v);
         g_pad.circle_confirms = r == 0 && v == 0;
+        g_pad.unknown = r != 0;
         rt_log("pad: console enter button %s (%#x)", r ? "unknown" : v == 0 ? "Circle" : "Cross", (unsigned)r);
     }
     const char *touch = plat_getenv("FF_PAD_TOUCH");
@@ -113,6 +115,17 @@ static void pad_config(void) {
     rt_log("pad: DS4 layout %s confirms (A), dead zone %s, triggers at %d, touchpad %s", g_pad.circle_confirms ?
            "Circle" : "Cross", g_pad.dz_percent >= 0 ? "set" : "the pad's", g_pad.trigger,
            g_pad.touch_split ? "split Minus/Plus" : "Minus");
+}
+
+// Once, by the hid thread or by whoever asks first which button confirms (buttons.c, while the RomFS is opened).
+static void pad_config_once(void) {
+    static int state;   // 1: being read, 2: known
+    int none = 0;
+    if (__atomic_compare_exchange_n(&state, &none, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        pad_config();
+        __atomic_store_n(&state, 2, __ATOMIC_RELEASE);
+    }
+    while (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2) plat_sleep_ns(100000);
 }
 
 static void pad_open(void) {
@@ -154,9 +167,11 @@ static void pad_open(void) {
            h, g_pad.dz_l * 100, g_pad.dz_r * 100, g_pad.touch_w, info.connected ? "connected" : "not connected yet");
 }
 
-// The quick menu's hints (quickmenu.c): which DS4 button confirms. Known once the pad was configured (the hid thread's
-// first call); Cross before.
-int host_input_confirm_is_circle(void) { return __atomic_load_n(&g_pad.circle_confirms, __ATOMIC_RELAXED); }
+// Which DS4 button confirms: the quick menu's hints (quickmenu.c) and the game's button pictures (buttons.c).
+int host_input_confirm_is_circle(void) {
+    pad_config_once();
+    return __atomic_load_n(&g_pad.circle_confirms, __ATOMIC_RELAXED);
+}
 
 // One stick: 0..255 with 128 at rest and y down -> -32767..32767, y up, radial dead zone, rescaled past it.
 static void stick(uint8_t x8, uint8_t y8, float dz, int32_t *ox, int32_t *oy) {
@@ -180,7 +195,8 @@ void host_input_pad(int index, HostPad *out) {
     memset(out, 0, sizeof *out);
     if (index != 0) return;
     if (!g_pad.ready) {   // the hid sampling thread is the only caller
-        pad_config();
+        pad_config_once();
+        if (g_pad.unknown) pad_config();
         g_pad.ready = 1;
     }
     const char *none = plat_getenv("FF_PAD");

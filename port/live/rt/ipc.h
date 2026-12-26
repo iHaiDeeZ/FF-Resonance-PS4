@@ -10,6 +10,9 @@
 
 typedef struct { uint64_t addr, size; uint32_t index; } IpcBuffer;
 
+typedef struct IpcObject IpcObject;
+typedef struct IpcSession IpcSession;
+
 typedef struct {
     uint32_t type, cmd;
     uint32_t nx, na, nb, nw, nc;
@@ -18,12 +21,10 @@ typedef struct {
     uint64_t pid;
     uint32_t ncopy, nmove, copy[8], move[8];
     uint32_t nobj, obj[IPC_MAX_OBJ];       // domain input objects
+    IpcSession *session;                   // the one the request came on (ipc_in_object)
     const uint8_t *data;                   // command arguments (after the CMIF header)
     uint32_t data_size;
 } IpcRequest;
-
-typedef struct IpcObject IpcObject;
-typedef struct IpcSession IpcSession;
 
 typedef struct {
     uint32_t result;
@@ -50,6 +51,8 @@ IpcObject *ipc_object_new(const char *name, IpcHandler handler, void *state, voi
 uint32_t ipc_session_new(IpcObject *o);           // a handle to a new session on o (takes a reference)
 // Returns a sub-object from the command being served: a domain object id on a domain session, else a move handle.
 void ipc_out_object(IpcResponse *rs, IpcObject *o);
+// Input object i of the command being served (domain sessions only), NULL if there is none. It belongs to its session.
+IpcObject *ipc_in_object(const IpcRequest *rq, int i);
 void ipc_out_copy(IpcResponse *rs, uint32_t h);   // copy handle
 void ipc_out_move(IpcResponse *rs, uint32_t h);   // move handle
 void ipc_out(IpcResponse *rs, const void *p, uint32_t n);

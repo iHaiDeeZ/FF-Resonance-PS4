@@ -55,6 +55,7 @@ if [ -s "$W/more.nxj" ]; then
         MESA_DISK_CACHE_READ_ONLY_FOZ_DBS="$OUT,$OUT-more"
     nothing_left
 fi
-FILES="$(cat "$OUT.foz" "${OUT}_idx.foz" $([ ! -f "$OUT-more.foz" ] || echo "$OUT-more.foz" "$OUT-more_idx.foz") | sha256sum)"
+MADE=("$OUT.foz" "${OUT}_idx.foz"); [ ! -f "$OUT-more.foz" ] || MADE+=("$OUT-more.foz" "$OUT-more_idx.foz")
+FILES="$(cat "${MADE[@]}" | sha256sum)"
 { echo "driver $SUM"; echo "shaders ${PACK_SUM%% *}"; echo "recipes ${RECIPES_SUM%% *}"; echo "files ${FILES%% *}"; } > "$OUT.txt"
 ls -la "$OUT"*

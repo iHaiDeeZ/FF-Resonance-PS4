@@ -44,6 +44,7 @@ SOFTWARE.
 | AMD FidelityFX Super Resolution 1, `rt/gfx/shaders/ffx/`, and compiled into `rt/gfx/fsr_easu_comp_spv.h` and `fsr_rcas_comp_spv.h` | Copyright (c) 2021 Advanced Micro Devices, Inc.; Copyright (c) 2014 Michal Drobot (parts of `ffx_a.h`) | MIT | `rt/gfx/shaders/ffx/LICENSE.txt`, the header of `ffx_a.h` |
 | AMD FidelityFX optical flow (FSR 3.1), `rt/gfx/framegen/shaders/of_*.comp` and `rt/gfx/framegen/of_*_comp_spv.h` | Copyright (C) 2026 Advanced Micro Devices, Inc. | MIT | `rt/gfx/framegen/LICENSE-FidelityFX.txt` |
 | Lato Regular and Black, `rt/gfx/fonts/*.ttf`, and the atlas made from them, `rt/gfx/overlay_lato.h` | Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic, with Reserved Font Name "Lato" | SIL Open Font License 1.1 | `rt/gfx/fonts/LICENSE-Lato.txt` |
+| PromptFont, `tools/ps4_buttons/promptfont.ttf` | Copyright 2018-2023, Yukari Hafner; Copyright 2011-2016, Severin Meyer | SIL Open Font License 1.1 | `tools/ps4_buttons/PROMPTFONT-LICENSE.txt` |
 | Vulkan and Vulkan Video headers, `rt/gfx/third_party/` | Copyright 2014-2026 The Khronos Group Inc. | Apache-2.0 | `rt/gfx/third_party/LICENSE-Apache-2.0.txt` |
 
 The fonts and the atlas stay under the SIL Open Font License; the MIT licence of this project does not apply to them.

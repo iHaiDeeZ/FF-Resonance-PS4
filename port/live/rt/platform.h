@@ -93,6 +93,7 @@ void plat_log_write(const char *p, size_t n);   // the run log (stderr and the l
 int plat_random(void *p, size_t n);
 const char *plat_getenv(const char *name);
 __attribute__((noreturn)) void plat_exit(int code);
+void plat_restart(void);                 // ends this process and starts the program again; returns only if refused
 uint32_t plat_cpu_count(void);
 // Fatal faults (SIGSEGV etc.) call this with the faulting address and the host pc, then exit.
 void plat_install_crash_handler(void (*report)(uint64_t addr, uint64_t host_pc, int sig));

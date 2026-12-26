@@ -41,7 +41,7 @@ Build IDs, without zero padding:
 - WSL 2 with Ubuntu. The project was built on Ubuntu 26.04.
 - clang, lld and llvm 21 (`clang-21`, `clang++-21`, `ld.lld-21`, `llvm-ar-21`, `llvm-ranlib-21`, `llvm-objcopy-21`, `llvm-strip-21`, `llvm-nm-21`).
 - A host C compiler named `cc`, plus `cmake`, `ninja`, `meson` (the kit installs its own), `readelf`, `rsync`, `git`, `curl`, `pkg-config`, `glslangValidator`, the zlib development files and Python's `venv` module.
-- Python 3 with `numpy`, `lz4` and `unicorn`. Versions used: numpy 2.3.5, lz4 4.4.5, unicorn 2.1.4. `port/prepare_init.py --fast` is written for unicorn 2.1.4.
+- Python 3 with `numpy`, `lz4`, `unicorn` and `Pillow` (for the button pictures). Versions used: numpy 2.3.5, lz4 4.4.5, unicorn 2.1.4. `port/prepare_init.py --fast` is written for unicorn 2.1.4.
 - The OpenOrbis toolchain from PacBrew at `/opt/pacbrew/ps4/openorbis`. Set `OPENORBIS` if it is elsewhere. Movies use the FFmpeg libraries in its `usr/lib`; without them movies play without a picture.
 - The .NET 10 SDK for the shader translator. The project builds the translator on Windows and calls the `.exe` from WSL.
 - For the Linux build: `libvulkan.so.1` and a Vulkan 1.3 driver. Mesa's lavapipe works, at a few frames per second.
@@ -190,7 +190,7 @@ FF_XLATE_SUBGROUP=64 FF_NVN=vulkan FF_LOG=build/live-linux/run.log build/live-li
 python3 tools/make_shader_pack.py misses build/live-linux/harvest
 ```
 
-**From the dump.** This covers the shaders of the game's Niagara effects, including those you have not seen yet. The cache needs the translator's identity first. A run on the PC writes it; otherwise copy it **(not verified)**:
+**From the dump.** This covers the shaders of the game's maps (ground, buildings, trees, props) and of its Niagara effects, including those you have not seen yet: about 11,000. Without the maps' shaders whole areas stay empty, because the console records a pixel shader only once its vertex shader is there. The cache needs the translator's identity first. A run on the PC writes it; otherwise copy it **(not verified)**:
 
 ```sh
 mkdir -p build/shader-cache && cp build/xlate/publish/totk_xlate.id build/shader-cache/xlate.id
@@ -203,6 +203,8 @@ python3 tools/make_shader_pack.py misses build/library/records --jobs 5
 python3 tools/ffrs_library.py prune build/shader-cache
 ```
 
+`records` takes `--set world` for the maps only, or `--set battle`, `event` or `field` for some of the effects.
+
 **Pack:**
 
 ```sh
@@ -213,7 +215,13 @@ A shader the pack lacks does not stop the game. Its draws are left out and it is
 
 ## 11. Package
 
-The first build, without pipeline lists and driver cache:
+Make the PS4 button pictures first. They replace the Switch buttons in the game's menus and are drawn into copies of the game's own picture packages, so they come from your dump too:
+
+```sh
+python3 tools/ps4_buttons/make_buttons.py       # build/ffrl_buttons.bin
+```
+
+Set `FFRL_BUTTONS=0` to build without them. Then the first build, without pipeline lists and driver cache:
 
 ```sh
 FFRL_VERSION=01.00 FFRL_AHEAD=0 FFRL_DRIVER_CACHE=0 bash port/live/ps4/build.sh gfx
@@ -289,7 +297,7 @@ python3 tools/nx2jaguar_pipelines.py build/ffrl_pipelines.nxj build/from-console
     --pack build/ffrs_shaders.pack --no-compute-guesses
 ```
 
-Next time, add the old `build/ffrl_pipelines.nxj` to the inputs. A PC run records pipelines too, with `FF_PIPELINE_RECORD=<new file>`; that file is also a valid input.
+Next time, add the old `build/ffrl_pipelines.nxj` to the inputs. A PC run records pipelines too, with `FF_PIPELINE_RECORD=<new file>`. Those name the PC driver's depth format: where it is D24 (`VK_FORMAT_D24_UNORM_S8_UINT`, 129), the console uses D32 (`VK_FORMAT_D32_SFLOAT_S8_UINT`, 130) and never finds the pipeline. No tool here converts them.
 
 ### Pipelines prepared ahead of time
 
@@ -297,13 +305,13 @@ The game's files tell which pipelines belong to the shaders it is loading. This 
 
 ```sh
 python3 tools/ffrs_library.py list build/ffrl_shader_index.tsv
-python3 tools/ffrs_library.py --pack build/ffrs_shaders.pack recipes build/predicted.nxj --simulations
+python3 tools/ffrs_library.py --pack build/ffrs_shaders.pack recipes build/predicted.nxj --states 1 --simulations
 python3 tools/nx2jaguar_ahead.py build/ffrl_pipelines.nxa build/predicted.nxj \
     --index build/ffrl_shader_index.tsv --pack build/ffrs_shaders.pack \
     --misses build/shader-miss-ps4 --known build/ffrl_pipelines.nxj
 ```
 
-The choice of `--simulations` and the file names are examples **(not verified as the exact inputs of a release)**.
+v01.21's list was made with `--states 1 --simulations`. The file names are examples.
 
 ### Compiled driver cache
 
@@ -334,9 +342,9 @@ None of these files are published, because they contain the game's code or data 
 |---|---|
 | Game files, keys, module images | Your own dump: steps 1 and 5 |
 | Recompiled game code (`build/lifted`, `game_full.so`) | Your own dump: steps 4 and 6 |
-| Translated shaders (`ffrs_shaders.pack`) | Your own dump: a PC run and the effect library, step 10 |
+| Translated shaders (`ffrs_shaders.pack`) | Your own dump: a PC run and the game's own shader list, step 10 |
 | Shaders that neither of those reached | Only your own play sessions: the console's `shader-miss` folder, step 13 |
-| Pipeline list (`ffrl_pipelines.nxj`) | Only your own sessions: `pipeline-v1.history` from the console or `FF_PIPELINE_RECORD` on the PC, step 13 |
+| Pipeline list (`ffrl_pipelines.nxj`) | Only your own sessions: `pipeline-v1.history` from the console, step 13 |
 | Predicted pipelines (`ffrl_pipelines.nxa`) | Your own dump, but only once you have a recorded pipeline list |
 | Compiled driver cache (`driver-cache*.foz`) | Your PC, from your shader pack and pipeline list, step 13 |
 | Service self-test (`conformance.bin`) | Your own dump, see below. Not needed to play. |
@@ -359,6 +367,7 @@ python3 port/live/rt/make_ipc_vectors.py build/startup/init_layout.h build/live-
 | `missing ~/ps4-kit` | Step 3 |
 | `no prebuilt RADV at ...` | `build-mesa.sh` has not finished, or `PS4_MESA_BUILD` names the wrong folder |
 | `no shader pack at ...` | Step 10 |
+| `no button pictures at ...` | Step 11, or set `FFRL_BUTTONS=0` |
 | `no table at ...` | Make the `.nxa` table or set `FFRL_AHEAD=0` |
 | `no driver cache at ...` | Make the cache or set `FFRL_DRIVER_CACHE=0` |
 | `... was made by other driver code`, `... from other shaders or recipes` | Make the driver cache again |

@@ -188,6 +188,8 @@ void rt_boot(void) {
     g_nvn_loader = hook("nvnBootstrapLoader", hook_nvn_loader);
     void movie_install(void);
     movie_install();   // movie.c: the SDK's movie::Decoder on the host (VP9 with libavcodec)
+    void menu_sound_install(void);
+    menu_sound_install();   // menu_sound.c: the cursor's click in the Options menu
     void rt_hle_apply(void);
     rt_hle_apply();    // hle_ctl.c: native libc routines and direct PLT calls, after every reroute above
     kern_run_on_guest_main(guest_main);

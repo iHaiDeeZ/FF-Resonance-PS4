@@ -14,6 +14,7 @@
 #define OK 0u
 #define AM_NO_MESSAGE RT_RESULT(128, 3)      // 0x680
 #define AM_NO_DATA RT_RESULT(128, 2)         // 0x480: PopLaunchParameter with nothing queued (recorded)
+#define AM_OUT_OF_BOUNDS RT_RESULT(128, 503)
 static const uint64_t USER_ID[2] = {0x00000019c0de9500ull, 0};   // a made-up acc:u0 uid
 
 static void log_cmd(IpcObject *o, const IpcRequest *rq, const char *what) {
@@ -185,14 +186,132 @@ static void am_audio(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
 
 static void am_display(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) { ipc_unimplemented(o, rq, rs); }
 static void am_debug(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) { ipc_unimplemented(o, rq, rs); }
-static void am_creator(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) { ipc_unimplemented(o, rq, rs); }
+
+// Storages carry the text of a restarted program from the old process to the new one: the game restarts itself after a
+// change of its language (nn::account::PushOpenUsers, then nn::oe::ExecuteProgram with its command line).
+#define STORAGE_MAX 0x1000u   // nn::oe::ExecuteProgram passes no more
+#define RESTART_MAGIC 0x31545352u   // "RST1"
+typedef struct { uint32_t size; uint8_t data[STORAGE_MAX]; } AmStorage;
+static AmStorage g_am_channel;   // the user channel: what the next program (or this one, after a restart) reads
+static int g_am_channel_full;
+
+static void am_storage_accessor(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
+    AmStorage *s = o->state;
+    switch (rq->cmd) {
+    case 0: ipc_out_u64(rs, s->size); return;   // GetSize
+    case 10: case 11: {                         // Write(offset; A/X data), Read(offset; B/C data)
+        IpcBuffer b = rq->cmd == 10 ? ipc_in_buf(rq, 0) : ipc_out_buf(rq, 0);
+        uint64_t off = ipc_u64(rq, 0);
+        if (off > s->size || b.size > s->size - off) {
+            rt_log("appletOE: storage of %u bytes: %#llx bytes at %#llx refused", s->size, (unsigned long long)b.size,
+                   (unsigned long long)off);
+            rs->result = AM_OUT_OF_BOUNDS;
+            return;
+        }
+        if (!b.size) return;
+        if (rq->cmd == 10) memcpy(s->data + off, ipc_guest(b.addr, b.size), b.size);
+        else memcpy(ipc_guest(b.addr, b.size), s->data + off, b.size);
+        return;
+    }
+    default: ipc_unimplemented(o, rq, rs);
+    }
+}
+
+static void am_storage(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
+    switch (rq->cmd) {
+    case 0: {   // Open -> IStorageAccessor (the storage's bytes are copied at the hand-over, so it needs no reference)
+        ipc_out_object(rs, ipc_object_new("appletOE>IStorageAccessor", am_storage_accessor, o->state, NULL));
+        return;
+    }
+    default: ipc_unimplemented(o, rq, rs);
+    }
+}
+
+static IpcObject *am_storage_new(uint32_t size, const void *data) {
+    AmStorage *s = calloc(1, sizeof *s);
+    if (!s) rt_fatal("appletOE: storage allocation");
+    s->size = size;
+    if (data) memcpy(s->data, data, size);
+    return ipc_object_new("appletOE>IStorage", am_storage, s, NULL);   // (never freed: a few in a session)
+}
+
+static void am_creator(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
+    switch (rq->cmd) {
+    case 10: {   // CreateStorage(size)
+        uint64_t size = ipc_u64(rq, 0);
+        if (size > STORAGE_MAX) {
+            rt_log("appletOE: a storage of %#llx bytes refused", (unsigned long long)size);
+            rs->result = AM_OUT_OF_BOUNDS;
+            return;
+        }
+        ipc_out_object(rs, am_storage_new((uint32_t)size, NULL));
+        return;
+    }
+    default: ipc_unimplemented(o, rq, rs);
+    }
+}
+
+static void restart_path(char *p, size_t n) { snprintf(p, n, "%s/restart.bin", rt_config()->save); }
+
+// What the last process left for this one; the file is gone after that, so a later normal start gets nothing.
+static void restart_read(void) {
+    char path[1200];
+    uint32_t h[2] = {0, 0};
+    restart_path(path, sizeof path);
+    PlatFile *f = plat_open(path, 0);
+    if (!f) return;
+    if (plat_pread(f, h, 8, 0) == 8 && h[0] == RESTART_MAGIC && h[1] <= STORAGE_MAX &&
+        plat_pread(f, g_am_channel.data, h[1], 8) == (int64_t)h[1]) {
+        g_am_channel.size = h[1];
+        g_am_channel_full = h[1] != 0;
+        rt_log("restart: started again by the game, %u bytes passed on", h[1]);
+    }
+    plat_close(f);
+    plat_remove(path);
+}
+
+static void restart_program(uint32_t kind, uint64_t value) {
+    char path[1200];
+    uint32_t h[2] = {RESTART_MAGIC, g_am_channel_full ? g_am_channel.size : 0};
+    rt_log("restart: the game starts itself again (program %u:%llu, %u bytes to pass on)", kind, (unsigned long long)value,
+           h[1]);
+    restart_path(path, sizeof path);
+    PlatFile *f = plat_open(path, 1);
+    if (f) {
+        plat_truncate(f, 0);
+        plat_pwrite(f, h, 8, 0);
+        plat_pwrite(f, g_am_channel.data, h[1], 8);
+        plat_close(f);
+    } else rt_log("restart: cannot write %s", path);
+    plat_restart();
+    // Refused: the game would wait for its end for good. Its settings are saved, so closing it is what is left.
+    rt_log("restart: refused; closing the game (start it again by hand)");
+    plat_exit(0);
+}
 static void am_winding(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) { ipc_unimplemented(o, rq, rs); }
 
 static void am_functions(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
     switch (rq->cmd) {
-    case 1:   // PopLaunchParameter(kind): nothing queued (recorded 0x480 for kind 2, PreselectedUser)
-        rs->result = AM_NO_DATA;
+    case 1:   // PopLaunchParameter(kind): 1 the user channel, 2 PreselectedUser (recorded 0x480: nothing queued)
+        if (ipc_u32(rq, 0) != 1 || !g_am_channel_full) {
+            rs->result = AM_NO_DATA;
+            return;
+        }
+        g_am_channel_full = 0;
+        ipc_out_object(rs, am_storage_new(g_am_channel.size, g_am_channel.data));
         return;
+    case 120: restart_program(ipc_u32(rq, 0), ipc_u64(rq, 8)); return;   // ExecuteProgram(kind, value)
+    case 121: g_am_channel_full = 0; return;   // ClearUserChannel
+    case 122: {                                // UnpopToUserChannel(IStorage)
+        IpcObject *s = ipc_in_object(rq, 0);
+        if (!s || s->handler != am_storage) {
+            rt_log("appletOE: UnpopToUserChannel without a storage");
+            return;
+        }
+        g_am_channel = *(AmStorage *)s->state;
+        g_am_channel_full = 1;
+        return;
+    }
     case 20: ipc_out_u64(rs, 0); return;   // EnsureSaveData(uid) -> required size 0
     case 21: {                             // GetDesiredLanguage -> "en-US"
         uint64_t code = 0;
@@ -226,7 +345,7 @@ static void am_functions(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
     }
     // SetGamePlayRecordingState, InitializeGamePlayRecording, EnableApplicationCrashReport, copyright frame buffer,
     // screenshot and media playback switches
-    OK_LIST(66, 67, 68, 90, 100, 101, 102, 120, 121, 122, 123, 124)
+    OK_LIST(66, 67, 68, 90, 100, 101, 102, 123, 124)
     ipc_unimplemented(o, rq, rs);
 }
 
@@ -567,6 +686,7 @@ static void acc_manager(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
     switch (rq->cmd) {
     case 0: return;                                   // CheckAvailability
     case 1: ipc_out_u64(rs, USER_ID[0]); return;      // GetAccountId
+    case 160: return;                                 // StoreOpenContext (nn::account::PushOpenUsers): the user stays open
     default: ipc_unimplemented(o, rq, rs);
     }
 }
@@ -588,7 +708,9 @@ static void acc_service(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {
     case 50: ipc_out_u32(rs, 0); return;  // IsUserRegistrationRequestPermitted
     case 100: case 140: case 160: return; // InitializeApplicationInfo(V0/V2) (recorded ok)
     case 110: case 111: return;           // StoreSaveDataThumbnail, ClearSaveDataThumbnail
-    case 130: return;                     // LoadOpenContext(uid): the user is open (asked live after nvdrv)
+    case 130:                             // LoadOpenContext(uid): the user is open (asked live after nvdrv)
+        ipc_out_object(rs, obj("acc>IManagerForApplication", acc_manager));   // PushOpenUsers calls it
+        return;
     case 101: ipc_out_object(rs, obj("acc>IManagerForApplication", acc_manager)); return;
     case 131: case 141: {                 // ListOpenContextStoredUsers, ListQualifiedUsers (C buffer)
         IpcBuffer b = ipc_out_buf(rq, 0);
@@ -611,6 +733,7 @@ void services_init(void) {
     plat_mutex_init(&g_am_lock);
     am_push(15);   // FocusStateChanged: the first message the recorded ReceiveMessage returned
     time_init();
+    restart_read();
     services_more_init();   // hid, vi, audio (services_hid.c)
     const char *t = plat_getenv("FF_IPC_SELFTEST");   // replay the recorded startup IPC and exit (test_ipc_conformance.c)
     if (t && *t) ipc_selftest(t);

@@ -280,6 +280,17 @@ void plat_log_write(const char *p, size_t n) {
 int plat_random(void *p, size_t n) { return getrandom(p, n, 0) == (ssize_t)n; }
 const char *plat_getenv(const char *name) { return getenv(name); }
 void plat_exit(int code) { _exit(code); }
+
+void plat_restart(void) {   // the same program with the same arguments and environment
+    static char text[16384];
+    char *argv[256];
+    int fd = open("/proc/self/cmdline", O_RDONLY), n = 0;
+    ssize_t len = fd >= 0 ? read(fd, text, sizeof text - 1) : 0;
+    if (fd >= 0) close(fd);
+    for (char *p = text; p < text + len && n < 255; p += strlen(p) + 1) argv[n++] = p;
+    argv[n] = NULL;
+    if (n) execv("/proc/self/exe", argv);
+}
 void plat_fault_nowait(void) {}
 uint32_t plat_cpu_count(void) { return (uint32_t)sysconf(_SC_NPROCESSORS_ONLN); }
 

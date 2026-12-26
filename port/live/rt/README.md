@@ -39,5 +39,7 @@ the handlers, then checks HID sampling, audout's real-time buffer release, the v
 | services_host.c / .h | host sinks (weak defaults a platform overrides): pad input, audio output (null/WAV), frame presenter |
 | test_ipc_conformance.c, make_ipc_vectors.py | the conformance test above (FF_IPC_SELFTEST) |
 | services_nv.c | nvdrv with no GPU (nvmap, GPU VA, channel whose work completes at once) |
+| buttons.c | the game's button pictures as PS4 buttons, served by fs.c in place of the originals (tools/ps4_buttons) |
+| menu_sound.c | the cursor's click in the Options menu, which the game leaves silent (setting menu_sound) |
 | fs.c | fsp-srv: RomFS IStorage from the index + extracted tree (small sequential reads go through a 512 KiB read-ahead window); save data on build/live-linux/save |
 | dispatch.c, hostfn.c, cpu.h, simd*.h | from TotK Recomp: indirect-branch table, host functions, CPU state |

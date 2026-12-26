@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "buttons.h"
 #include "ff_cfg.h"
 #include "ipc.h"
 
@@ -30,13 +31,15 @@ typedef struct {
 static Extent *g_ext;
 static uint32_t g_next;
 static uint32_t g_ucas = 0xffffffffu;   // the extent of FFRS-Switch.ucas
-static uint64_t g_rom_size;
+static uint32_t g_utoc = 0xffffffffu;   // and of FFRS-Switch.utoc
+static uint64_t g_rom_size, g_rom_key;   // key: the size without the button pictures (warm_sum)
 static PlatMutex g_rom_lock;
 static uint64_t g_rom_reads, g_rom_bytes, g_rom_ns;      // the game's reads
 static uint64_t g_disk_reads, g_disk_bytes, g_disk_ns;   // what they and the read-ahead took from the disk
 
 static void rom_read(uint64_t off, uint8_t *out, uint64_t n);
 static void ue_cmdline_patch(void);
+static void buttons_patch(void);
 static void rc_init(void);
 static void warm_thread(void *arg);
 
@@ -71,6 +74,7 @@ static void rom_load(void) {
             e->path = malloc(strlen(cfg->romfs_root) + len + 2);
             sprintf(e->path, "%s/%.*s", cfg->romfs_root, (int)len, (const char *)d + p);
             if (strstr(e->path, "/FFRS-Switch.ucas")) g_ucas = i;
+            if (strstr(e->path, "/FFRS-Switch.utoc")) g_utoc = i;
         }
         p += len;
     }
@@ -78,7 +82,9 @@ static void rom_load(void) {
     plat_mutex_init(&g_rom_lock);
     rt_log("fs: RomFS image %#llx bytes, %u extents, tree %s", (unsigned long long)g_rom_size, g_next, cfg->romfs_root);
     ue_cmdline_patch();
-    rc_init();   // (after the patch, which may move g_ext)
+    g_rom_key = g_rom_size;
+    buttons_patch();
+    rc_init();   // (after the patches, which may move g_ext)
 }
 
 static PlatFile *extent_file(Extent *e) {
@@ -311,7 +317,7 @@ static int warm_cmp(const void *a, const void *b) {
     return x->ext != y->ext ? (x->ext < y->ext ? -1 : 1) : x->block != y->block ? (x->block < y->block ? -1 : 1) : 0;
 }
 static uint64_t warm_sum(const WarmId *v, uint32_t n) {
-    uint64_t h = 0xcbf29ce484222325ull ^ g_rom_size;
+    uint64_t h = 0xcbf29ce484222325ull ^ g_rom_key;
     for (uint32_t i = 0; i < n; i++) h = (h ^ ((uint64_t)v[i].ext << 32 | v[i].block)) * 0x100000001b3ull;
     return h;
 }
@@ -504,6 +510,7 @@ static void rom_read(uint64_t off, uint8_t *out, uint64_t n) {
         if (i == g_ucas && ahead_rom_read) ahead_rom_read(a - e->off, b - a);
         if (e->kind == 0) memcpy(out + (a - off), e->bytes + (a - e->off), b - a);
         else extent_pread(e, out + (a - off), a - e->off, b - a);
+        if (i == g_utoc) buttons_toc(a - e->off, out + (a - off), b - a);
         pos = b;
     }
     if (pos < end) memset(out + (pos - off), 0, end - pos);
@@ -579,6 +586,44 @@ static void ue_cmdline_patch(void) {
     }
     free(meta);
     rt_log("fs: UECommandLine.txt not found in the RomFS file table: not patched");
+}
+
+// ---- PS4 button pictures (buttons.c): they lie past the end of the image, in an extent of their own, and the entry of
+// FFRS-Switch.ucas in the file table is made long enough to reach them. No other offset of the image changes; the files
+// between the container's end and the pictures are never named by its block table.
+static void utoc_read(uint64_t off, uint8_t *out, uint64_t n) { rom_read(g_ext[g_utoc].off + off, out, n); }
+
+static void buttons_patch(void) {
+    if (g_ucas == 0xffffffffu || g_utoc == 0xffffffffu) return;
+    uint64_t h[10], ucas = g_ext[g_ucas].off, size = g_ext[g_ucas].size;
+    rom_read(0, (uint8_t *)h, sizeof h);
+    if (h[0] != 0x50 || h[8] > 1u << 24) return;
+    uint8_t *meta = malloc(h[8]), *entry = NULL;
+    rom_read(h[7], meta, h[8]);
+    for (uint64_t p = 0; p + 0x20 <= h[8] && !entry;) {   // the file entry with this data offset and size
+        uint64_t v[2];
+        uint32_t nlen;
+        memcpy(v, meta + p + 8, 16);
+        memcpy(&nlen, meta + p + 28, 4);
+        if (h[9] + v[0] == ucas && v[1] == size) {
+            Extent *t = ext_bytes_at(h[7] + p, 0x20);
+            if (!t) break;
+            entry = t->bytes + (h[7] + p - t->off);
+        }
+        p += (0x20 + (uint64_t)nlen + 3) & ~3ull;
+    }
+    free(meta);
+    uint64_t at = (g_rom_size + 0xffff) & ~0xffffull;
+    at += (ucas - at) & 15;   // a multiple of 16 in the container
+    uint8_t *data = NULL;
+    uint64_t n = entry ? buttons_init(g_ext[g_utoc].size, size, at - ucas, utoc_read, &data) : 0;
+    if (!entry) rt_log("buttons: the container is not in the RomFS file table; the game's own pictures stay");
+    if (!n) return;
+    uint64_t longer = at + n - ucas;
+    memcpy(entry + 16, &longer, 8);
+    g_ext = realloc(g_ext, sizeof *g_ext * (g_next + 1));
+    g_ext[g_next++] = (Extent){at, n, 0, data, NULL, NULL};
+    g_rom_size = at + n;
 }
 
 static void storage_romfs(IpcObject *o, const IpcRequest *rq, IpcResponse *rs) {

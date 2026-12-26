@@ -90,8 +90,10 @@ static uint32_t map_shared(uint32_t h, uint64_t a, uint64_t n, uint32_t perm) {
     if (s->mapped) return KERN_R_INVALID_STATE_MEM;
     uint32_t r = mem_map_dynamic(a, n, ST_SHARED, perm & 3);
     if (r) return r;
+    if (s->lock) plat_mutex_lock(s->lock);
     memcpy((void *)(uintptr_t)a, s->staging, n);
     __atomic_store_n(&s->mapped, a, __ATOMIC_RELEASE);
+    if (s->lock) plat_mutex_unlock(s->lock);
     rt_log("shared memory %s mapped at %#llx size %#llx", s->name, (unsigned long long)a, (unsigned long long)n);
     return R_OK;
 }
@@ -100,8 +102,10 @@ static uint32_t unmap_shared(uint32_t h, uint64_t a, uint64_t n) {
     RtShmem *s = kern_handle_get(h, KERN_SHMEM);
     if (!s) return KERN_R_BAD_HANDLE;
     if (s->mapped != a) return KERN_R_INVALID_STATE_MEM;
+    if (s->lock) plat_mutex_lock(s->lock);
     memcpy(s->staging, (const void *)(uintptr_t)a, n);
     __atomic_store_n(&s->mapped, 0, __ATOMIC_RELEASE);
+    if (s->lock) plat_mutex_unlock(s->lock);
     return mem_unmap_dynamic(a, n);
 }
 

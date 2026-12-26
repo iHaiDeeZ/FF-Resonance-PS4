@@ -62,6 +62,7 @@ This repository holds source only, no package. A package you build yourself also
 | Project | By | Used for | Licence |
 | :--- | :--- | :--- | :--- |
 | [Lato](http://www.latofonts.com) Regular and Black | Łukasz Dziedzic (tyPoland) | The letters of the quick menu and the frame counter | SIL Open Font License 1.1 |
+| [PromptFont](https://github.com/Shinmera/promptfont) | Yukari Hafner, Severin Meyer | The PS4 buttons in the game's menus (`tools/ps4_buttons`) | SIL Open Font License 1.1 |
 | FFmpeg (libavcodec, libavutil) | The FFmpeg project | Decodes the game's VP9 movies | As stated by FFmpeg, by how the library was built |
 | Mesa RADV, the OpenOrbis libraries, libc++ | see above | Linked into the program | see above |
 

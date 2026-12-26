@@ -172,6 +172,10 @@ void ipc_out_object(IpcResponse *rs, IpcObject *o) {
     }
 }
 
+IpcObject *ipc_in_object(const IpcRequest *rq, int i) {
+    return i < (int)rq->nobj && rq->session && rq->session->dom ? domain_get(rq->session->dom, rq->obj[i]) : NULL;
+}
+
 IpcBuffer ipc_in_buf(const IpcRequest *rq, int i) {
     if (i < (int)rq->na && rq->a[i].size) return rq->a[i];
     if (i < (int)rq->nx && rq->x[i].size) return rq->x[i];
@@ -371,6 +375,7 @@ static void dispatch(IpcSession *s, uint32_t *m) {
             rt_fatal("ipc: %s: domain object %u does not exist", s->obj->name, id);
         }
         const uint8_t *cmif = payload + 16;
+        rq.session = s;
         rq.nobj = nin > IPC_MAX_OBJ ? IPC_MAX_OBJ : nin;
         memcpy(rq.obj, cmif + dsize, rq.nobj * 4);
         payload = cmif;

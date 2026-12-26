@@ -55,8 +55,6 @@ typedef struct {   // HidSixAxisSensorState
 } SixAxisState;
 _Static_assert(sizeof(SixAxisState) == 0x60, "HidSixAxisSensorState");
 
-static RtShmem g_hid_shm = {HID_SHM_SIZE, NULL, 0, "hid"};
-
 // Appends one entry to a LIFO: header {timestamp, total entries 17, tail, count}, then 17 x {u64 sampling, state}.
 // The state's own sampling number is its first u64 (six-axis: second); readers compare it with the storage's.
 static void lifo_push(uint8_t *lifo, const void *state, uint32_t state_size, uint64_t sampling, uint64_t now) {
@@ -90,6 +88,7 @@ static struct {
     uint64_t sampling, ticks;
     PlatThread *thread;
 } g_hid = {.supported_styles = 0x1f, .hold_type = 1};
+static RtShmem g_hid_shm = {HID_SHM_SIZE, NULL, 0, "hid", &g_hid.lock};
 
 static int npad_index(uint32_t id) { return id < 8 ? (int)id : id == 0x20 ? 8 : id == 0x10 ? 9 : -1; }
 
@@ -148,20 +147,24 @@ static uint64_t stick_buttons(const HostPad *p) {
 }
 
 static void hid_tick(uint64_t now) {
-    uint8_t *shm = kern_shmem_ptr(&g_hid_shm);
-    if (!shm) return;
     HostPad pad;
     host_input_pad(0, &pad);
     host_input_script(0, &pad);   // FF_INPUT_SCRIPT presses on top
     diag_pad(&pad);               // diag: the capture shortcut (held together, hidden from the game)
     quickmenu_filter(&pad);       // the quick menu (quickmenu.c): its combo and, while open, a neutral pad
     plat_mutex_lock(&g_hid.lock);
+    uint8_t *shm = kern_shmem_ptr(&g_hid_shm);   // (under the lock: MapSharedMemory moves the contents with it held)
+    if (!shm) {
+        plat_mutex_unlock(&g_hid.lock);
+        return;
+    }
     uint64_t n = ++g_hid.sampling;
     g_hid.ticks++;
     for (int i = 0; i < NPAD_COUNT; i++) {
         uint8_t *np = shm + OFF_NPAD + i * NPAD_SIZE;
         uint32_t style = wanted_style(i, &pad);
-        if (style != g_hid.style[i]) {
+        // The shared memory itself is asked, so a style that got lost there comes back with the next sample.
+        if (style != __atomic_load_n((uint32_t *)(np + NP_STYLE), __ATOMIC_RELAXED)) {
             npad_set_style(np, i, style);
             g_hid.style[i] = style;
             if (g_hid.ev_style[i]) kern_event_signal(g_hid.ev_style[i]);

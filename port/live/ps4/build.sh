@@ -84,6 +84,12 @@ for m in main subsdk0 sdk; do head -c 4096 "$EXEFS/$m" > "$STAGE/exefs/$m"; done
 CONFORMANCE="$ROOT/build/live-linux/ipc_ref/conformance.bin"   # optional: FF_IPC_SELFTEST=/app0/ipc/conformance.bin
 [ ! -f "$CONFORMANCE" ] || cp "$CONFORMANCE" "$STAGE/ipc/"
 cp "$HERE/env.txt.example" "$STAGE/env.txt"
+# The game's button pictures as PS4 buttons (tools/ps4_buttons/make_buttons.py; rt/buttons.c). FFRL_BUTTONS=0: without.
+BUTTONS="${FFRL_BUTTONS:-$ROOT/build/ffrl_buttons.bin}"
+if [ "$BUTTONS" != 0 ]; then
+    [ -f "$BUTTONS" ] || { echo "no button pictures at $BUTTONS (tools/ps4_buttons/make_buttons.py; FFRL_BUTTONS=0: without)" >&2; exit 1; }
+    cp "$BUTTONS" "$STAGE/buttons.bin"
+fi
 if [ "$VARIANT" = gfx ]; then
     # The translated shaders (tools/make_shader_pack.py pack): the PS4 never runs the translator; misses fall back
     # to the debug shader and are dumped to /data/FFRL00001/shader-miss for tools/make_shader_pack.py misses.

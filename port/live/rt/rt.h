@@ -150,7 +150,9 @@ void kern_event_clear(uint32_t writable);
 #define KERN_R_BAD_STATE 0xFA01u
 // Shared memory owned by a host service (time, hid): contents live in `staging` until the guest maps it; after the
 // map the host writes the guest copy (kern_shmem_ptr).
-typedef struct RtShmem { uint64_t size; uint8_t *staging; uint64_t mapped; const char *name; } RtShmem;
+// lock (may be NULL): held while the contents move between the two, for a host thread that writes them all the time.
+// Such a writer takes kern_shmem_ptr with the lock held.
+typedef struct RtShmem { uint64_t size; uint8_t *staging; uint64_t mapped; const char *name; PlatMutex *lock; } RtShmem;
 uint32_t kern_shmem_new(RtShmem *s);                        // a handle to it (copy-handle transfer)
 static inline uint8_t *kern_shmem_ptr(RtShmem *s) {
     uint64_t m = __atomic_load_n(&s->mapped, __ATOMIC_ACQUIRE);

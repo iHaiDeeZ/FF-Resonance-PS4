@@ -1148,6 +1148,22 @@ void plat_exit(int code) {
     exit(code);   // ps4-kit: --wrap=exit closes the app through the shell
 }
 
+#ifdef FF_PS4_HOST_CHECK
+void plat_restart(void) {}
+#else
+int sceSystemServiceLoadExec(const char *path, char *const argv[]);
+
+// The shell ends this process (its threads, GPU work and memory with it, as when the user closes the game) and starts
+// the package's eboot again. ps4-kit ends an app through the same call ("exit").
+void plat_restart(void) {
+    early_log("[ps4] asking the shell to start the game again");
+    fsync(g_log_fd);
+    int rc = sceSystemServiceLoadExec("/app0/eboot.bin", NULL);
+    for (int i = 0; rc == 0 && i < 100; i++) usleep(100000);   // the shell comes for the process within moments
+    early_log("[ps4] the game was not started again (%#x)", (unsigned)rc);
+}
+#endif
+
 uint32_t plat_cpu_count(void) { return 6; }   // the game cores a PS4 title gets
 
 // ---- faults: lazy backing first, then the kit's lazy stacks, then a crash report and the kit's crash.log

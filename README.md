@@ -41,10 +41,12 @@ keys. The package you build holds code and shaders made from your dump, so it's 
 - All three of the game's modules recompiled ahead of time for the PS4's Jaguar cores: no interpreter, no JIT.
 - The hottest library functions run as hand-written x86-64 versions instead of their recompiled code.
 - Movies (VP9) decoded on the PS4's CPU, and the game's sound through the PS4's audio output.
+- The game's menus and hints show PS4 buttons, or the Switch's if you prefer.
 - The game's own saves, kept in `/data/FFRL00001/save` across updates.
 
 **Made for the PS4's hardware**
-- Shaders are translated on your PC and packed, because the PS4 has no translator.
+- Shaders are translated on your PC and packed, because the PS4 has no translator. The tools read the shaders of every
+  map and effect from your own dump, so areas you haven't visited yet are covered too.
 - Render pipelines can be compiled on the PC with the PS4 driver's own compiler, so the console doesn't have to stop
   for them.
 - Graphics commands are replayed on a thread of their own while the game prepares the next frame, and the GPU starts
@@ -67,7 +69,8 @@ keys. The package you build holds code and shaders made from your dump, so it's 
 |---|---|
 | Boots, movies, saves, areas, battles, sound | yes |
 | Frame rate (v01.18, PS4 Pro with Boost Mode) | 30 fps in 40 of 62 ten-second samples of an 11-minute session; most of the others 24-29, with short dips in battles heavy on effects |
-| v01.19 | aimed at those dips and hitches; passes the PC tests, **not measured on a console yet** |
+| Frame rate (v01.20, the same console) | 30 fps in 32 of 54 ten-second samples of about 9 minutes of play, most of the others 24-29. Waiting for new pipelines took 0.8 s in all, 0.17 s at most (v01.18: 5.2 s, 3.2 s at most) |
+| v01.21 | draws the areas that were empty before; passes the PC tests, **not played on a console yet** |
 | Tested on | one PS4 Pro with GoldHEN; the launch-model PS4 has not been tested |
 
 ## Getting started
@@ -135,6 +138,7 @@ open. Settings are saved when the menu closes. Rows marked * apply at the next s
 | | Motion source, flow detail, interface handling, debug view | how the extra frames are made |
 | Overlay | Frame counter | **Off**, FPS, Detailed |
 | | Position | **Top left**, or any other corner |
+| | Button icons * | **PlayStation**, Nintendo Switch: the buttons the game shows in its menus |
 | Diagnostics | Capture a frame, record a CPU profile, thread report | saved in `/data/FFRL00001` |
 | | Freeze report, long-wait log, GPU timings, performance log and more | each with its own switch |
 | About | Build, game, CPU, GPU, shaders | and **Restore defaults** |
@@ -172,6 +176,14 @@ A new shader or pipeline isn't ready yet. The more of them your build has prepar
 With *New shaders: Effects late*, a new particle or glow shows up a few frames later instead of holding the frame. An
 effect that never appears lacks its shader: it's recorded in `shader-miss/` for your next build.
 
+**An area is empty: only the hero and fog are there.**
+Its shaders aren't in your pack. Before v01.21 the tools covered the effects but not the maps; run step 10 of
+[docs/BUILDING.md](docs/BUILDING.md) again with the new version.
+
+**How do I change the language?**
+On the title screen, open **Options** and pick *Text Language*. The game restarts itself to change it. This has only been
+tested on the PC so far: if the game just closes on your PS4, start it again and it comes up in the new language.
+
 **Does it need a PS4 Pro?**
 Only a Pro has been tested. The CPU is the limit in busy scenes, so expect less from a launch-model PS4. On a Pro,
 turn on **Boost Mode** in the PS4's settings.
@@ -198,7 +210,7 @@ serve other Switch games.
 
 ## Good to know
 
-- v01.19's changes haven't been measured on a console yet (see [Status](#status)).
+- v01.21 hasn't been played on a console yet (see [Status](#status)).
 - The game keeps running while the quick menu is open.
 - There are no save states; save in the game.
 - A frame capture takes 200-600 MB. Turn off *Capture replay data* to save only the pictures and lists.
@@ -214,6 +226,7 @@ serve other Switch games.
 - **[Mesa](https://mesa3d.org)**: the RADV Vulkan driver that draws every frame
 - **[AMD FidelityFX](https://github.com/GPUOpen-Effects/FidelityFX-FSR)** and
   **[ps5-fgng](https://github.com/Swordpdf/ps5-fgng)**: FSR 1 and the optical flow of the frame generation
+- **[PromptFont](https://github.com/Shinmera/promptfont)** by Yukari Hafner: the PS4 buttons in the game's menus
 - **[OpenOrbis](https://github.com/OpenOrbis)** and **[PacBrew](https://github.com/PacBrew)**: the PS4 toolchains
 
 Everyone involved, with licences, is listed in **[CREDITS.md](CREDITS.md)**.
